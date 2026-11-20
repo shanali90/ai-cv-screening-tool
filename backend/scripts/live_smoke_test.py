@@ -34,6 +34,8 @@ SAMPLE_CVS_DIR = Path(__file__).resolve().parent.parent.parent / "sample_cvs"
 # ── Test Result Recording ─────────────────────────────────────────────────────
 
 class TestResult:
+    __test__ = False
+
     def __init__(self, step_num: int, name: str):
         self.step_num = step_num
         self.name = name

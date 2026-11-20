@@ -18,6 +18,7 @@ import { getConfig } from '../api/auth';
 export const Layout: React.FC = () => {
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isProbingAi, setIsProbingAi] = useState(false);
   const navigate = useNavigate();
 
   const {
@@ -27,10 +28,20 @@ export const Layout: React.FC = () => {
     refetch: refetchAiHealth,
   } = useQuery({
     queryKey: ['ai-health'],
-    queryFn: getAiHealth,
-    staleTime: 60_000,
-    retry: 1,
+    queryFn: () => getAiHealth(false),
+    staleTime: 5 * 60_000,
+    retry: 0,
   });
+
+  const handleManualAiProbe = async () => {
+    setIsProbingAi(true);
+    try {
+      await getAiHealth(true);
+      await refetchAiHealth();
+    } finally {
+      setIsProbingAi(false);
+    }
+  };
 
   const { data: config } = useQuery({
     queryKey: ['app-config'],
@@ -130,23 +141,42 @@ export const Layout: React.FC = () => {
             <div className="flex items-center gap-2">
               {aiLoading ? (
                 <span className="w-2 h-2 rounded-full bg-[#9E9B93] dark:bg-[#6B6861]" title="Checking Gemini status..." />
-              ) : aiError || aiHealth?.status === 'error' ? (
-                <button
-                  onClick={() => refetchAiHealth()}
-                  title={aiHealth?.error || 'Gemini connection failed. Click to re-test.'}
-                  className="flex items-center gap-1.5 text-[#DC2626] dark:text-[#F87171] hover:underline"
-                >
-                  <span className="w-2 h-2 rounded-full bg-[#DC2626]" />
-                  <span>AI offline</span>
-                </button>
-              ) : (
-                <span
+              ) : aiHealth?.status === 'quota_fallback' ? (
+                <div
                   className="flex items-center gap-1.5"
-                  title={`Gemini operational: ${aiHealth?.active_model || aiHealth?.model} (${aiHealth?.latency_ms}ms)`}
+                  title={aiHealth.message || 'AI daily quota reached on primary model; running with fallback model.'}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#D97706]" />
+                  <span className="text-[#D97706] font-medium text-[11px]">AI quota reached, using fallback model</span>
+                </div>
+              ) : aiError || aiHealth?.status === 'error' ? (
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#DC2626]" />
+                  <span className="text-[#DC2626] dark:text-[#F87171]">AI offline</span>
+                  <button
+                    onClick={handleManualAiProbe}
+                    disabled={isProbingAi}
+                    className="ml-1 text-[10px] underline hover:text-ink dark:hover:text-ink-dark disabled:opacity-50"
+                  >
+                    {isProbingAi ? 'Testing...' : 'Test AI now'}
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className="flex items-center gap-1.5"
+                  title={`Gemini ${aiHealth?.active_model || aiHealth?.model || 'operational'} (${aiHealth?.cached ? 'cached' : `${aiHealth?.latency_ms}ms`})`}
                 >
                   <span className="w-2 h-2 rounded-full bg-[#1F5D50] dark:bg-[#34A08B]" />
                   <span>AI operational</span>
-                </span>
+                  <button
+                    onClick={handleManualAiProbe}
+                    disabled={isProbingAi}
+                    title="Run manual Gemini live probe (rate limited 1/min)"
+                    className="ml-1 text-[10px] text-ink-muted hover:text-ink dark:hover:text-ink-dark underline disabled:opacity-50"
+                  >
+                    {isProbingAi ? 'Testing...' : 'Test AI now'}
+                  </button>
+                </div>
               )}
             </div>
             <ThemeToggle />

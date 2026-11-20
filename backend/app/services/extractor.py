@@ -9,6 +9,8 @@ import pdfplumber
 import pypdf
 from pypdf.errors import FileNotDecryptedError, PdfReadError
 
+from app.services.sanitizer import sanitize_text
+
 
 class ExtractorError(Exception):
     """Base exception for extraction failures."""
@@ -43,6 +45,8 @@ def normalize_extracted_text(text: str) -> str:
     """Normalize whitespace and line endings while preserving paragraph breaks."""
     if not text:
         return ""
+    # Sanitize NUL bytes, lone surrogates, control chars, and icon-font PUA chars first
+    text = sanitize_text(text)
     # Standardize CRLF to LF
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     # Replace horizontal whitespace sequences (tabs, spaces) with a single space

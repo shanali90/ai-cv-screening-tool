@@ -11,6 +11,7 @@ import {
   Briefcase,
   Star,
   UserCheck,
+  Sparkles,
 } from 'lucide-react';
 import { CandidateDetail, reviewCandidate } from '../api/candidates';
 import { RecommendationBadge } from './ui/Badge';
@@ -231,7 +232,10 @@ export const CandidateDetailDrawer: React.FC<CandidateDetailDrawerProps> = ({
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-[#E6E1D8] dark:border-[#2E2C28] flex items-center justify-between text-caption text-ink-muted dark:text-ink-dark-muted">
-                  <span>Model: {result.model_used || candidateDetail.result_json?.model_used || 'gemini-3-flash-preview'}</span>
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-[#FAF8F5] dark:bg-[#262420] border border-[#E6E1D8] dark:border-[#2E2C28] font-mono text-[11px]">
+                    <Sparkles className="w-3 h-3 text-[#1F5D50] dark:text-[#38A189]" />
+                    Model: {result.model_used || candidateDetail.result_json?.model_used || 'gemini-3-flash-preview'}
+                  </span>
                   {result.has_ml_work && (
                     <span className="inline-flex items-center gap-1 text-[#1F5D50] dark:text-[#38A189] font-medium">
                       ML project verified

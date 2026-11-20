@@ -176,3 +176,6 @@ class AiHealthResponse(BaseModel):
     response: Optional[str] = None
     warning: Optional[str] = None
     error: Optional[str] = None
+    cached: bool = False
+    message: Optional[str] = None
+    rate_limited: bool = False

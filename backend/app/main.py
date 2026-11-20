@@ -2,6 +2,7 @@
 
 import logging
 from pathlib import Path
+import secrets
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -120,13 +121,15 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Global catch-all for unexpected 500 exceptions, preventing raw stack traces."""
-    logger.exception("Unhandled server exception processing %s %s: %s", request.method, request.url.path, exc)
+    ref_id = secrets.token_hex(4)
+    logger.exception("[ref: %s] Unhandled server exception processing %s %s: %s", ref_id, request.method, request.url.path, exc)
     return JSONResponse(
         status_code=500,
         content={
             "error": {
                 "code": "INTERNAL_SERVER_ERROR",
-                "message": "An unexpected internal server error occurred. Please try again later.",
+                "message": f"Something went wrong (ref: {ref_id})",
+                "ref": ref_id,
             }
         },
     )
@@ -152,7 +155,7 @@ app.include_router(export_router, prefix="/api", tags=["Export"])
 
 # ── Health check & Public Config ───────────────────────────────────────────
 
-@app.get("/api/health", tags=["Health"])
+@app.api_route("/api/health", methods=["GET", "HEAD"], tags=["Health"])
 def health_check() -> dict:
     """Ultra-lightweight liveness probe that returns immediately without touching DB or AI."""
     return {"status": "ok"}

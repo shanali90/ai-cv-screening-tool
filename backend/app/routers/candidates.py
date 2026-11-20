@@ -34,9 +34,11 @@ from app.services.extractor import (
 from app.services.gemini_service import (
     GeminiQuotaError,
     GeminiServiceError,
+    check_ai_health_cached,
     score_candidate,
     test_gemini_connection,
 )
+from app.services.sanitizer import sanitize_data, sanitize_text
 from app.services.scoring import compute_deterministic_score, score_to_recommendation
 
 router = APIRouter()
@@ -52,13 +54,14 @@ def _calculate_sha256(data: bytes) -> str:
 @router.get(
     "/health/ai",
     response_model=AiHealthResponse,
-    summary="Test Gemini AI connectivity and latency",
+    summary="Get AI connectivity status (cached unless probe=true is requested)",
 )
 async def check_ai_health(
+    probe: bool = Query(False, description="Whether to trigger an active probe (rate limited to 1/min)"),
     current_user: User = Depends(get_current_user),
 ) -> AiHealthResponse:
-    """Perform a live lightweight probe to verify Gemini API connection."""
-    result = await test_gemini_connection()
+    """Return cached Gemini AI status or trigger a rate-limited manual probe."""
+    result = await check_ai_health_cached(probe=probe)
     return AiHealthResponse(**result)
 
 
@@ -234,22 +237,28 @@ async def upload_and_screen_candidates(
         # 4. Extract text
         try:
             extracted_text, is_truncated = extract_text(file_bytes, filename)
+            extracted_text = sanitize_text(extracted_text)
         except ExtractorError as ext_err:
             failed_count += 1
             cand = existing_candidate or Candidate(
                 job_id=job_id,
-                filename=filename,
+                filename=sanitize_text(filename),
                 file_hash=file_hash,
             )
             cand.status = "failed"
-            cand.error_message = str(ext_err)
-            db.add(cand)
-            db.commit()
+            cand.error_message = sanitize_text(str(ext_err))
+            cand_id = None
+            try:
+                db.add(cand)
+                db.commit()
+                cand_id = cand.id
+            except Exception as db_err:
+                db.rollback()
             results.append(
                 CandidateUploadResult(
                     filename=filename,
                     status="failed",
-                    candidate_id=cand.id,
+                    candidate_id=cand_id,
                     error=str(ext_err),
                 )
             )
@@ -264,6 +273,10 @@ async def upload_and_screen_candidates(
                 )
             )
             continue
+
+        # Ensure extracted text and filename are fully sanitized before calling Gemini
+        extracted_text = sanitize_text(extracted_text)
+        filename = sanitize_text(filename)
 
         # 5. Call Gemini AI Screening with automatic fallback
         try:
@@ -291,15 +304,20 @@ async def upload_and_screen_candidates(
                 file_hash=file_hash,
             )
             cand.status = "failed"
-            cand.error_message = err_str
+            cand.error_message = sanitize_text(err_str)
             cand.extracted_text = extracted_text
-            db.add(cand)
-            db.commit()
+            cand_id = None
+            try:
+                db.add(cand)
+                db.commit()
+                cand_id = cand.id
+            except Exception as db_err:
+                db.rollback()
             results.append(
                 CandidateUploadResult(
                     filename=filename,
                     status="failed",
-                    candidate_id=cand.id,
+                    candidate_id=cand_id,
                     error=err_str,
                 )
             )
@@ -334,42 +352,54 @@ async def upload_and_screen_candidates(
             job_description=job.description,
         )
 
-        # Merge breakdown, metadata and model info into result_json
-        final_result_payload = {
+        # Merge breakdown, metadata and model info into result_json (sanitized recursively)
+        final_result_payload = sanitize_data({
             **ai_output,
             "job_version": job.version,
             "model_used": model_used,
             "text_truncated": is_truncated,
             "score_breakdown": breakdown.model_dump(),
-        }
+        })
 
-        # 7. Persist candidate to database
-        candidate_record = existing_candidate or Candidate(
-            job_id=job_id,
-            filename=filename,
-            file_hash=file_hash,
-        )
-        candidate_record.extracted_text = extracted_text
-        candidate_record.status = "completed"
-        candidate_record.error_message = None
-        candidate_record.result_json = final_result_payload
-        candidate_record.score = float(breakdown.final_score)
-        candidate_record.recommendation = breakdown.recommendation
-
-        db.add(candidate_record)
-        db.commit()
-        db.refresh(candidate_record)
-
-        processed_count += 1
-        results.append(
-            CandidateUploadResult(
+        # 7. Persist candidate to database (isolated per-candidate try/except)
+        try:
+            candidate_record = existing_candidate or Candidate(
+                job_id=job_id,
                 filename=filename,
-                status="completed",
-                candidate_id=candidate_record.id,
-                score=candidate_record.score,
-                recommendation=candidate_record.recommendation,
+                file_hash=file_hash,
             )
-        )
+            candidate_record.extracted_text = extracted_text
+            candidate_record.status = "completed"
+            candidate_record.error_message = None
+            candidate_record.result_json = final_result_payload
+            candidate_record.score = float(breakdown.final_score)
+            candidate_record.recommendation = sanitize_text(breakdown.recommendation)
+
+            db.add(candidate_record)
+            db.commit()
+            db.refresh(candidate_record)
+
+            processed_count += 1
+            results.append(
+                CandidateUploadResult(
+                    filename=filename,
+                    status="completed",
+                    candidate_id=candidate_record.id,
+                    score=candidate_record.score,
+                    recommendation=candidate_record.recommendation,
+                )
+            )
+        except Exception as db_save_err:
+            db.rollback()
+            failed_count += 1
+            err_msg = f"Database save error: {sanitize_text(str(db_save_err))}"
+            results.append(
+                CandidateUploadResult(
+                    filename=filename,
+                    status="failed",
+                    error=err_msg,
+                )
+            )
 
     return BatchUploadResponse(
         total_files=len(files),
@@ -734,7 +764,7 @@ def review_candidate(
         candidate.hr_override_status = status_val
 
     if "hr_notes" in payload.model_fields_set:
-        candidate.hr_notes = payload.hr_notes.strip() if payload.hr_notes else None
+        candidate.hr_notes = sanitize_text(payload.hr_notes.strip()) if payload.hr_notes else None
 
     candidate.reviewed_by_id = current_user.id
     candidate.reviewed_at = datetime.now(timezone.utc)

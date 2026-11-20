@@ -226,6 +226,7 @@ async def score_candidate(
 
         # 1. Attempt with primary model
         try:
+            logger.info("Screening CV with primary model '%s' for job '%s' (call 1 of 1)", primary_model, job_title)
             raw_json_str = await _execute_with_retry(
                 client=client,
                 model_name=primary_model,
@@ -241,6 +242,7 @@ async def score_candidate(
             # 2. Fallback attempt
             selected_model = fallback_model
             try:
+                logger.info("Retrying screening with fallback model '%s' for job '%s' (call 2 of 2)", fallback_model, job_title)
                 raw_json_str = await _execute_with_retry(
                     client=client,
                     model_name=fallback_model,
@@ -362,10 +364,128 @@ async def test_gemini_connection() -> Dict[str, Any]:
             }
         except Exception as fb_err:
             classified = _classify_api_error(fb_err)
+            fb_str = str(fb_err).lower()
+            if "429" in fb_str or "quota" in fb_str or "resource_exhausted" in fb_str:
+                return {
+                    "status": "quota_fallback",
+                    "model": primary_model,
+                    "fallback_model": fallback_model,
+                    "active_model": fallback_model,
+                    "error": str(classified),
+                    "message": "AI quota reached, using fallback model",
+                }
             return {
                 "status": "error",
                 "model": primary_model,
                 "fallback_model": fallback_model,
                 "error": str(classified),
+                "message": f"AI connection failed: {classified}",
             }
+
+
+# ── AI Health Cache ─────────────────────────────────────────────────────────
+
+_PROBE_CACHE: Dict[str, Any] = {
+    "result": None,
+    "cached_at": 0.0,
+    "expires_at": 0.0,
+    "last_probe_attempt": 0.0,
+}
+
+AI_HEALTH_SUCCESS_TTL = 600.0  # 10 minutes cache for successful / fallback probes
+AI_HEALTH_FAILURE_TTL = 120.0  # 2 minutes cache for failed probes
+AI_HEALTH_RATE_LIMIT_S = 60.0  # At most 1 manual live probe per minute
+
+
+def reset_ai_health_cache() -> None:
+    """Helper to reset AI health probe cache for testing."""
+    _PROBE_CACHE["result"] = None
+    _PROBE_CACHE["cached_at"] = 0.0
+    _PROBE_CACHE["expires_at"] = 0.0
+    _PROBE_CACHE["last_probe_attempt"] = 0.0
+
+
+async def check_ai_health_cached(probe: bool = False) -> Dict[str, Any]:
+    """Retrieve AI health status with caching to protect Gemini quota.
+
+    - When probe=False (default, including page loads): Returns cached probe if still valid (< 10 min).
+      If no probe has run yet, returns a lightweight configured status without calling Gemini.
+    - When probe=True (explicit 'Test AI now' action): Rate limited to at most once per 60s.
+      Executes a live probe and updates the cache (10 min on success/quota_fallback, 2 min on error).
+    """
+    now = time.time()
+    settings = get_settings()
+
+    # 1. Passive / page-load status check (never call Gemini)
+    if not probe:
+        if _PROBE_CACHE["result"] is not None and now < _PROBE_CACHE["expires_at"]:
+            cached = dict(_PROBE_CACHE["result"])
+            cached["cached"] = True
+            return cached
+
+        # No active probe cached yet: return ready status based on local config
+        return {
+            "status": "ready",
+            "model": settings.GEMINI_MODEL,
+            "fallback_model": settings.GEMINI_FALLBACK_MODEL,
+            "active_model": settings.GEMINI_MODEL,
+            "latency_ms": 0.0,
+            "cached": True,
+            "message": "AI configured. Probe cached or awaiting test.",
+        }
+
+    # 2. Manual probe requested: enforce 1 per minute rate limit
+    time_since_last = now - _PROBE_CACHE["last_probe_attempt"]
+    if time_since_last < AI_HEALTH_RATE_LIMIT_S and _PROBE_CACHE["result"] is not None:
+        cached = dict(_PROBE_CACHE["result"])
+        cached["cached"] = True
+        cached["rate_limited"] = True
+        cached["message"] = f"Rate limited: 1 test per minute. Showing cached status ({int(AI_HEALTH_RATE_LIMIT_S - time_since_last)}s remaining)."
+        return cached
+
+    _PROBE_CACHE["last_probe_attempt"] = now
+
+    # 3. Perform live Gemini probe call
+    try:
+        raw_result = await test_gemini_connection()
+        result = dict(raw_result)
+        status = result.get("status", "connected")
+
+        primary_err_str = str(result.get("warning", "")).lower()
+        if "quota" in primary_err_str or "429" in primary_err_str or status in ("connected_fallback", "quota_fallback"):
+            result["status"] = "quota_fallback"
+            result["message"] = "AI quota reached, using fallback model"
+        elif status == "connected":
+            result["status"] = "connected"
+            result["message"] = f"AI operational: {result.get('active_model')}"
+
+        result["cached"] = False
+        _PROBE_CACHE["result"] = result
+        _PROBE_CACHE["cached_at"] = now
+        _PROBE_CACHE["expires_at"] = now + AI_HEALTH_SUCCESS_TTL
+        return result
+    except Exception as e:
+        err_str = str(e)
+        status = "error"
+        message = f"AI connection failed: {err_str}"
+        if "429" in err_str.lower() or "quota" in err_str.lower() or "resource_exhausted" in err_str.lower():
+            status = "quota_fallback"
+            message = "AI quota reached, using fallback model"
+
+        fail_result = {
+            "status": status,
+            "model": settings.GEMINI_MODEL,
+            "fallback_model": settings.GEMINI_FALLBACK_MODEL,
+            "active_model": settings.GEMINI_FALLBACK_MODEL if status == "quota_fallback" else None,
+            "latency_ms": 0.0,
+            "error": err_str,
+            "message": message,
+            "cached": False,
+        }
+        _PROBE_CACHE["result"] = fail_result
+        _PROBE_CACHE["cached_at"] = now
+        ttl = AI_HEALTH_SUCCESS_TTL if status == "quota_fallback" else AI_HEALTH_FAILURE_TTL
+        _PROBE_CACHE["expires_at"] = now + ttl
+        return fail_result
+
 

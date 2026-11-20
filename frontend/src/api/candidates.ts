@@ -136,7 +136,7 @@ export interface BatchUploadResponse {
 }
 
 export interface AiHealthResponse {
-  status: 'connected' | 'connected_fallback' | 'error';
+  status: 'connected' | 'connected_fallback' | 'quota_fallback' | 'ready' | 'error';
   model: string;
   fallback_model: string;
   active_model?: string;
@@ -144,6 +144,9 @@ export interface AiHealthResponse {
   response?: string;
   warning?: string;
   error?: string;
+  cached?: boolean;
+  message?: string;
+  rate_limited?: boolean;
 }
 
 export interface CandidateFilterParams {
@@ -305,6 +308,6 @@ export const deleteCandidate = async (candidateId: number): Promise<{ message: s
   return api.delete<{ message: string }>(`/candidates/${candidateId}`);
 };
 
-export const getAiHealth = async (): Promise<AiHealthResponse> => {
-  return api.get<AiHealthResponse>('/health/ai');
+export const getAiHealth = async (probe = false): Promise<AiHealthResponse> => {
+  return api.get<AiHealthResponse>(`/health/ai${probe ? '?probe=true' : ''}`);
 };
