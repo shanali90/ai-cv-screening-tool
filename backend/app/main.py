@@ -18,6 +18,7 @@ from app.routers.auth import limiter
 from app.routers.auth import router as auth_router
 from app.routers.jobs import router as jobs_router
 from app.routers.candidates import router as candidates_router
+from app.routers.dashboard import router as dashboard_router
 from app.routers.export import router as export_router
 
 logger = logging.getLogger(__name__)
@@ -150,6 +151,7 @@ def on_startup() -> None:
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(jobs_router, prefix="/api/jobs", tags=["Jobs"])
 app.include_router(candidates_router, prefix="/api", tags=["Candidates"])
+app.include_router(dashboard_router, prefix="/api/dashboard", tags=["Dashboard"])
 app.include_router(export_router, prefix="/api", tags=["Export"])
 
 

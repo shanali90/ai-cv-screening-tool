@@ -17,17 +17,19 @@ import { CandidateDetail, reviewCandidate } from '../api/candidates';
 import { RecommendationBadge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { cn } from '../lib/utils';
+import { useCandidateActions } from '../hooks/useCandidateActions';
 
 export interface CandidateDetailDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   candidateDetail?: CandidateDetail;
   isLoading: boolean;
-  onReanalyze: (id: number) => void;
-  isReanalyzing: boolean;
-  onDelete: (id: number) => void;
   candidateIds?: number[];
   onSelectCandidate?: (id: number) => void;
+  actions?: ReturnType<typeof useCandidateActions>;
+  onReanalyze?: (id: number) => void;
+  isReanalyzing?: boolean;
+  onDelete?: (id: number) => void;
   onCandidateUpdated?: () => void;
 }
 
@@ -37,15 +39,39 @@ export const CandidateDetailDrawer: React.FC<CandidateDetailDrawerProps> = ({
   candidateDetail,
   isLoading,
   onReanalyze,
-  isReanalyzing,
+  isReanalyzing = false,
   onDelete,
   candidateIds,
   onSelectCandidate,
   onCandidateUpdated,
+  actions,
 }) => {
   // Collapsible section states
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [summaryExpanded, setSummaryExpanded] = useState(false);
+
+  // Candidate name for actions & display
+  const candidateName =
+    candidateDetail?.result_json?.candidate_name || candidateDetail?.filename || 'Candidate';
+  const effectiveIsReanalyzing = actions ? actions.isRescreening : isReanalyzing;
+
+  const handleReanalyzeClick = () => {
+    if (!candidateDetail) return;
+    if (actions) {
+      actions.requestRescreen({ id: candidateDetail.id, name: candidateName });
+    } else if (onReanalyze) {
+      onReanalyze(candidateDetail.id);
+    }
+  };
+
+  const handleDeleteClick = () => {
+    if (!candidateDetail) return;
+    if (actions) {
+      actions.requestDelete({ id: candidateDetail.id, name: candidateName });
+    } else if (onDelete) {
+      onDelete(candidateDetail.id);
+    }
+  };
 
   // HR Review local form state
   const [hrStatus, setHrStatus] = useState<'Shortlist' | 'Maybe' | 'Reject' | ''>('');
@@ -102,10 +128,18 @@ export const CandidateDetailDrawer: React.FC<CandidateDetailDrawerProps> = ({
     if (!candidateDetail) return;
     setIsSavingReview(true);
     try {
-      await reviewCandidate(candidateDetail.id, {
-        hr_override_status: hrStatus ? hrStatus : null,
-        hr_notes: hrNotes.trim() ? hrNotes.trim() : null,
-      });
+      if (actions) {
+        await actions.saveReview({
+          candidateId: candidateDetail.id,
+          hr_override_status: hrStatus ? hrStatus : null,
+          hr_notes: hrNotes.trim() ? hrNotes.trim() : null,
+        });
+      } else {
+        await reviewCandidate(candidateDetail.id, {
+          hr_override_status: hrStatus ? hrStatus : null,
+          hr_notes: hrNotes.trim() ? hrNotes.trim() : null,
+        });
+      }
       setReviewMessage('Review saved');
       setTimeout(() => setReviewMessage(null), 2500);
       if (onCandidateUpdated) {
@@ -189,10 +223,10 @@ export const CandidateDetailDrawer: React.FC<CandidateDetailDrawerProps> = ({
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => onReanalyze(candidateDetail.id)}
-                isLoading={isReanalyzing}
+                onClick={handleReanalyzeClick}
+                isLoading={effectiveIsReanalyzing}
               >
-                <RefreshCw className={cn('w-3.5 h-3.5', isReanalyzing && 'animate-spin')} />
+                <RefreshCw className={cn('w-3.5 h-3.5', effectiveIsReanalyzing && 'animate-spin')} />
                 <span>Retry screening</span>
               </Button>
             </div>
@@ -760,16 +794,16 @@ export const CandidateDetailDrawer: React.FC<CandidateDetailDrawerProps> = ({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => onReanalyze(candidateDetail.id)}
-              isLoading={isReanalyzing}
+              onClick={handleReanalyzeClick}
+              isLoading={effectiveIsReanalyzing}
             >
-              <RefreshCw className={cn('w-3.5 h-3.5', isReanalyzing && 'animate-spin')} />
-              <span>{isReanalyzing ? 'Re-screening...' : 'Re-screen'}</span>
+              <RefreshCw className={cn('w-3.5 h-3.5', effectiveIsReanalyzing && 'animate-spin')} />
+              <span>{effectiveIsReanalyzing ? 'Re-screening...' : 'Re-screen'}</span>
             </Button>
             <Button
               variant="danger"
               size="sm"
-              onClick={() => onDelete(candidateDetail.id)}
+              onClick={handleDeleteClick}
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete</span>

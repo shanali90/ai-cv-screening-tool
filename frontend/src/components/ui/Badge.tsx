@@ -61,7 +61,8 @@ export const RecommendationBadge: React.FC<{
   recommendation?: RecommendationType;
   className?: string;
   size?: 'sm' | 'md';
-}> = ({ recommendation, className, size = 'sm' }) => {
+  title?: string;
+}> = ({ recommendation, className, size = 'sm', title }) => {
   if (!recommendation) {
     return (
       <span className={cn('text-caption text-ink-muted dark:text-ink-dark-muted', className)}>
@@ -79,8 +80,23 @@ export const RecommendationBadge: React.FC<{
       ? 'reject'
       : 'default';
 
+  const defaultTitle =
+    recommendation === 'Shortlist'
+      ? 'Score ≥ 75 — Strong match against requirements'
+      : recommendation === 'Maybe'
+      ? 'Score 50–74 — Moderate fit, human review recommended'
+      : recommendation === 'Reject'
+      ? 'Score < 50 — Gaps in required skills or experience'
+      : undefined;
+
   return (
-    <Badge variant={recNormalized} dot size={size} className={className}>
+    <Badge
+      variant={recNormalized}
+      dot
+      size={size}
+      className={className}
+      title={title || defaultTitle}
+    >
       {recommendation}
     </Badge>
   );

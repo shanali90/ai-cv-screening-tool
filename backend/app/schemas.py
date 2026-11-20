@@ -179,3 +179,66 @@ class AiHealthResponse(BaseModel):
     cached: bool = False
     message: Optional[str] = None
     rate_limited: bool = False
+
+
+# ── Dashboard Summary ─────────────────────────────────────────────────────────
+
+class AttentionItem(BaseModel):
+    id: int
+    candidate_id: int
+    job_id: int
+    job_title: str
+    candidate_name: str
+    filename: str
+    status: str
+    type: str  # "failed" | "processing" | "maybe_unreviewed"
+    error_message: Optional[str] = None
+    created_at: datetime
+    score: Optional[float] = None
+    recommendation: Optional[str] = None
+
+
+class JobVerdictCounts(BaseModel):
+    shortlist: int = 0
+    maybe: int = 0
+    reject: int = 0
+    total: int = 0
+
+
+class DashboardJobItem(BaseModel):
+    id: int
+    title: str
+    candidate_count: int
+    verdict_counts: JobVerdictCounts
+    last_activity_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class RecentActivityItem(BaseModel):
+    id: str
+    type: str  # "screened" | "reviewed" | "failed"
+    candidate_id: int
+    candidate_name: str
+    job_id: int
+    job_title: str
+    timestamp: datetime
+    verdict: Optional[str] = None
+    score: Optional[float] = None
+    details: Optional[str] = None
+
+
+class OnboardingStats(BaseModel):
+    has_jobs: bool
+    has_candidates: bool
+    has_reviews: bool
+    has_exports: bool = False
+
+
+class DashboardSummaryResponse(BaseModel):
+    total_jobs: int
+    total_candidates: int
+    attention_items: list[AttentionItem]
+    jobs: list[DashboardJobItem]
+    recent_activity: list[RecentActivityItem]
+    onboarding: OnboardingStats
+

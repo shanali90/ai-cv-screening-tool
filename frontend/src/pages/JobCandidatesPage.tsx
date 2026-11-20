@@ -22,8 +22,6 @@ import {
   getPaginatedCandidates,
   getCandidateDetail,
   uploadCandidates,
-  reanalyzeCandidate,
-  deleteCandidate,
   exportJobCandidatesCsv,
   exportJobCandidatesPdf,
   CandidateDetail,
@@ -36,18 +34,22 @@ import { RecommendationBadge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer';
 import { CandidateCompareModal } from '../components/CandidateCompareModal';
+import { CandidateActionModals } from '../components/CandidateActionModals';
+import { useCandidateActions } from '../hooks/useCandidateActions';
+import { useAuth } from '../hooks/useAuth';
 
 export const JobCandidatesPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const jobId = Number(id);
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Filters synced to URL
+  // Filters synced to URL (reads both recommendation and legacy verdict)
   const searchFromUrl = searchParams.get('q') || '';
-  const verdictFromUrl = searchParams.get('verdict') || 'all';
+  const verdictFromUrl = searchParams.get('recommendation') || searchParams.get('verdict') || 'all';
   const mlFromUrl = searchParams.get('ml') === 'true';
   const minScoreFromUrl = Number(searchParams.get('min_score')) || 0;
   const sortFromUrl = (searchParams.get('sort') as 'score' | 'created_at' | 'name') || 'score';
@@ -81,7 +83,16 @@ export const JobCandidatesPage: React.FC = () => {
 
   // Drawer / Selection
   const [selectedCandidateId, setSelectedCandidateId] = useState<number | null>(null);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+
+  // Shared Candidate Actions (Re-screen, Delete, HR Review)
+  const candidateActions = useCandidateActions({
+    onCandidateDeleted: (deletedId) => {
+      if (selectedCandidateId === deletedId) {
+        setSelectedCandidateId(null);
+      }
+      setSelectedCompareIds((prev) => prev.filter((id) => id !== deletedId));
+    },
+  });
 
   // Comparison multi-selection (2-3 candidates)
   const [selectedCompareIds, setSelectedCompareIds] = useState<number[]>([]);
@@ -178,49 +189,25 @@ export const JobCandidatesPage: React.FC = () => {
     },
   });
 
-  // Re-analyze mutation
-  const reanalyzeMutation = useMutation({
-    mutationFn: (candId: number) => reanalyzeCandidate(candId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['candidates', jobId] });
-      queryClient.invalidateQueries({ queryKey: ['candidate-detail', selectedCandidateId] });
-      queryClient.invalidateQueries({ queryKey: ['jobs'] });
-      toast('Candidate re-screened.', 'success');
-    },
-    onError: (err: unknown) => {
-      const msg = err instanceof ApiError ? err.message : 'Re-screening failed';
-      toast(msg, 'error');
-    },
-  });
-
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: (candId: number) => deleteCandidate(candId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['candidates', jobId] });
-      queryClient.invalidateQueries({ queryKey: ['jobs'] });
-      toast('Candidate removed.', 'info');
-      setDeleteConfirmId(null);
-      if (selectedCandidateId === deleteConfirmId) {
-        setSelectedCandidateId(null);
-      }
-      setSelectedCompareIds((prev) => prev.filter((id) => id !== deleteConfirmId));
-    },
-    onError: (err: unknown) => {
-      const msg = err instanceof ApiError ? err.message : 'Failed to delete candidate';
-      toast(msg, 'error');
-    },
-  });
-
   // Filter setters that sync to URL query params
   const updateFilterParam = (key: string, value: string | null) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (value === null || value === '' || value === 'all' || value === '0') {
-          next.delete(key);
+        if (key === 'verdict' || key === 'recommendation') {
+          if (!value || value === 'all') {
+            next.delete('verdict');
+            next.delete('recommendation');
+          } else {
+            next.set('recommendation', value);
+            next.delete('verdict');
+          }
         } else {
-          next.set(key, value);
+          if (value === null || value === '' || value === 'all' || value === '0') {
+            next.delete(key);
+          } else {
+            next.set(key, value);
+          }
         }
         next.set('page', '1');
         return next;
@@ -297,6 +284,10 @@ export const JobCandidatesPage: React.FC = () => {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
+      try {
+        localStorage.setItem(`cv_screener_has_exported_${user?.id || 'guest'}`, 'true');
+        queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      } catch {}
       toast('CSV exported successfully.', 'success');
     } catch (err) {
       toast('Failed to export CSV.', 'error');
@@ -327,6 +318,10 @@ export const JobCandidatesPage: React.FC = () => {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
+      try {
+        localStorage.setItem(`cv_screener_has_exported_${user?.id || 'guest'}`, 'true');
+        queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      } catch {}
       toast('PDF summary downloaded.', 'success');
     } catch (err) {
       toast('Failed to export PDF summary.', 'error');
@@ -917,7 +912,10 @@ export const JobCandidatesPage: React.FC = () => {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setDeleteConfirmId(c.id);
+                            candidateActions.requestDelete({
+                              id: c.id,
+                              name: c.candidate_name || c.filename,
+                            });
                           }}
                           className="p-1 rounded text-ink-muted hover:text-red-600 dark:hover:text-red-400 transition-colors"
                           title="Delete candidate"
@@ -1062,15 +1060,9 @@ export const JobCandidatesPage: React.FC = () => {
         onClose={() => setSelectedCandidateId(null)}
         candidateDetail={candidateDetail}
         isLoading={detailLoading}
-        onReanalyze={(candId) => reanalyzeMutation.mutate(candId)}
-        isReanalyzing={reanalyzeMutation.isPending}
-        onDelete={(candId) => setDeleteConfirmId(candId)}
+        actions={candidateActions}
         candidateIds={candidates.map((c) => c.id)}
         onSelectCandidate={(id) => setSelectedCandidateId(id)}
-        onCandidateUpdated={() => {
-          queryClient.invalidateQueries({ queryKey: ['candidates', jobId] });
-          queryClient.invalidateQueries({ queryKey: ['candidate-detail', selectedCandidateId] });
-        }}
       />
 
       {/* Candidate Side-by-Side Comparison Modal */}
@@ -1084,32 +1076,17 @@ export const JobCandidatesPage: React.FC = () => {
         }}
       />
 
-      {/* Delete Confirmation Dialog */}
-      {deleteConfirmId !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#171614]/50 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-[6px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#201F1C] p-5 space-y-4 shadow-xl animate-in fade-in zoom-in-95 duration-150">
-            <div>
-              <h3 className="text-section-title font-semibold text-ink dark:text-ink-dark">Delete candidate</h3>
-              <p className="text-secondary text-ink-muted dark:text-ink-dark-muted mt-1">
-                Are you sure? This will remove the resume and all screening history permanently.
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setDeleteConfirmId(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => deleteMutation.mutate(deleteConfirmId)}
-                isLoading={deleteMutation.isPending}
-              >
-                Delete
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Shared Action Modals (Delete & Re-screen confirmations) */}
+      <CandidateActionModals
+        deleteTarget={candidateActions.deleteTarget}
+        rescreenTarget={candidateActions.rescreenTarget}
+        isDeleting={candidateActions.isDeleting}
+        isRescreening={candidateActions.isRescreening}
+        onConfirmDelete={candidateActions.confirmDelete}
+        onCancelDelete={candidateActions.cancelDelete}
+        onConfirmRescreen={candidateActions.confirmRescreen}
+        onCancelRescreen={candidateActions.cancelRescreen}
+      />
     </div>
   );
 };

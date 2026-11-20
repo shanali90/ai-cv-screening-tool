@@ -265,10 +265,25 @@ async def upload_and_screen_candidates(
             continue
         except Exception as unk_err:
             failed_count += 1
+            cand = existing_candidate or Candidate(
+                job_id=job_id,
+                filename=sanitize_text(filename),
+                file_hash=file_hash,
+            )
+            cand.status = "failed"
+            cand.error_message = sanitize_text(f"Extraction failure: {unk_err}")
+            cand_id = None
+            try:
+                db.add(cand)
+                db.commit()
+                cand_id = cand.id
+            except Exception:
+                db.rollback()
             results.append(
                 CandidateUploadResult(
                     filename=filename,
                     status="failed",
+                    candidate_id=cand_id,
                     error=f"Extraction failure: {unk_err}",
                 )
             )
@@ -853,19 +868,19 @@ async def reanalyze_candidate(
         job_description=job.description,
     )
 
-    final_result_payload = {
+    final_result_payload = sanitize_data({
         **ai_output,
         "job_version": job.version,
         "model_used": model_used,
         "text_truncated": False,
         "score_breakdown": breakdown.model_dump(),
-    }
+    })
 
     candidate.status = "completed"
     candidate.error_message = None
     candidate.result_json = final_result_payload
     candidate.score = float(breakdown.final_score)
-    candidate.recommendation = breakdown.recommendation
+    candidate.recommendation = sanitize_text(breakdown.recommendation)
 
     db.commit()
     db.refresh(candidate)
