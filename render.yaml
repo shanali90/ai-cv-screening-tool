@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: techwave-cv-screener
+    runtime: python
+    plan: free
+    # Match this region with your Neon database region to minimize network latency:
+    # Options: oregon (US West), ohio (US East), virginia (US East), frankfurt (EU Central), singapore (Asia)
+    region: singapore
+    buildCommand: "./render-build.sh"
+    startCommand: "cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.10
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.1-flash-lite
+      - key: ALLOW_REGISTRATION
+        value: "false"
+      - key: APP_BASE_URL
+        sync: false
+      - key: DEMO_MODE
+        value: "false"

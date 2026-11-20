@@ -1,0 +1,36 @@
+# Git & System
+.git
+.gitignore
+.DS_Store
+
+# Environments & Secrets
+.env
+.env.*
+backend/.env
+backend/.env.*
+*.pem
+*.key
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+backend/.venv/
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node & Build artifacts
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+
+# SQLite databases & uploads
+*.db
+*.sqlite
+*.sqlite3
+backend/uploads/
+uploads/
+sample_cvs/
