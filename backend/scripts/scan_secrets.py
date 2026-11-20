@@ -21,6 +21,9 @@ DUMMY_SUBSTRINGS = [
     "fake_user:fake_pass",
     "your-gemini-api-key-here",
     "placeholder",
+    "<user>",
+    "<password>",
+    "<endpoint>",
 ]
 
 

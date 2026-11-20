@@ -67,7 +67,7 @@ def main():
     if not is_postgres:
         print("\n[!] NOTICE: Currently running against SQLite.")
         print("    To run against your Neon Postgres database, set DATABASE_URL in backend/.env:")
-        print("    DATABASE_URL=postgresql://<user>:<password>@<endpoint>.neon.tech/neondb?sslmode=require")
+        print("    DATABASE_URL=postgresql://<user>:<password>@ep-xyz.neon.tech/neondb?sslmode=require")
         print("    Then re-run this script.\n")
     else:
         print("[+] PostgreSQL dialect confirmed! Testing Neon connectivity...")
