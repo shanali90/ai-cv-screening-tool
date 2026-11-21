@@ -89,15 +89,16 @@ Once started, the unified application (FastAPI + React SPA) is live at:
 
 ---
 
-### 2. Manual Environment Configuration
+### 2. Manual Step-by-Step Setup
 
+#### Step A: Environment Configuration
 Copy the sample environment file to `.env` in the root:
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` and configure:
+Edit `.env` and set your configuration (at minimum a 32+ character `JWT_SECRET` and your `GEMINI_API_KEY`):
 ```ini
 PORT=8000
 APP_BASE_URL=http://localhost:8000
@@ -112,6 +113,53 @@ GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite
 MAX_FILE_SIZE_MB=5
 MAX_FILES_PER_REQUEST=20
 ```
+
+#### Step B: Backend Dependencies
+From the project root:
+
+```bash
+cd backend
+python -m venv venv
+
+# Windows (PowerShell):
+.\venv\Scripts\Activate.ps1
+# Linux / macOS / WSL:
+source venv/bin/activate
+
+pip install -r requirements.txt
+cd ..
+```
+
+#### Step C: Frontend Dependencies & Production Build
+From the project root:
+
+```bash
+cd frontend
+npm install
+npm run build
+cd ..
+```
+
+#### Step D: Seed Demo Data
+Populate 2 jobs and 9 candidates with realistic scores, sub-scores, ML projects, and HR overrides:
+
+```bash
+# From project root (with backend venv active):
+python backend/scripts/seed_demo.py --email hr@techwave.com --password "<YOUR_STRONG_PASSWORD>"
+```
+
+#### Step E: Run Automated Verification Tests
+Verify all 83 backend test assertions (authentication, same-job compare rule, ranking tiebreaker, sanitization, security audit):
+
+```bash
+# From project root:
+pytest backend/app/tests -v
+```
+
+Additional testing scripts:
+- **Sample CV Batch Test:** `python backend/scripts/run_test_batch.py`
+- **Repeatability Check (5 iterations):** `python backend/scripts/consistency_check.py sample_cvs/alice_fullstack_lead.docx`
+- **Repository Secrets Scan:** `python backend/scripts/scan_secrets.py`
 
 ---
 
@@ -132,45 +180,6 @@ Candidate scoring is computed deterministically in Python code:
 - **Shortlist:** `Final Score >= 75`
 - **Maybe:** `Final Score 50 - 74`
 - **Reject:** `Final Score < 50`
-
-### 2. Backend Setup
-
-```bash
-cd backend
-python -m venv venv
-
-# Windows:
-venv\Scripts\activate
-# Linux/macOS:
-source venv/bin/activate
-
-pip install -r requirements.txt
-```
-
-### 3. Seed Demo Data
-
-Seed 2 jobs and 9 candidates with realistic scores, sub-scores, ML projects, and HR overrides:
-
-```bash
-python backend/scripts/seed_demo.py --email hr@techwave.com --password "<YOUR_STRONG_PASSWORD>"
-```
-
-### 4. Automated Testing & Verification Scripts
-
-- **Run Full Pytest Suite (Security, Scorer, Auth, Isolation):**
-  ```bash
-  pytest backend -v
-  ```
-
-- **Run Automated Test Batch on Sample CVs:**
-  ```bash
-  python backend/scripts/run_test_batch.py
-  ```
-
-- **Run Scoring Consistency & Repeatability Check (5 Iterations):**
-  ```bash
-  python backend/scripts/consistency_check.py sample_cvs/alice_fullstack_lead.docx
-  ```
 
 ---
 
