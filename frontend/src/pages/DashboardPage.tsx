@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Briefcase,
+  FileText,
   Upload,
   Plus,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
 import { getDashboardSummary, DashboardSummaryResponse } from '../api/dashboard';
 import { getCandidateDetail, CandidateDetail } from '../api/candidates';
 import { useCandidateActions } from '../hooks/useCandidateActions';
+import { useCountUp } from '../hooks/useCountUp';
 import { useAuth } from '../hooks/useAuth';
 import { formatRelativeTime } from '../lib/utils';
 
@@ -45,6 +47,13 @@ export const DashboardPage: React.FC = () => {
   const [isCreateJobOpen, setIsCreateJobOpen] = useState(false);
   const [isJobPickerOpen, setIsJobPickerOpen] = useState(false);
   const [isScoringHelpOpen, setIsScoringHelpOpen] = useState(false);
+
+  // Stacked bar fill animation mount trigger
+  const [barsMounted, setBarsMounted] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setBarsMounted(true), 60);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Onboarding checklist dismissal stored per user.id
   const dismissKey = `cv_screener_onboarding_dismissed_${userId}`;
@@ -96,6 +105,14 @@ export const DashboardPage: React.FC = () => {
     enabled: selectedCandidateId !== null,
   });
 
+  const isZeroJobs = summary !== undefined && summary.total_jobs === 0;
+
+  // Accessible animated KPI counts
+  const animatedJobs = useCountUp(summary?.kpi_stats?.active_jobs ?? 0, 450);
+  const animatedScreened = useCountUp(summary?.kpi_stats?.screened_cvs ?? 0, 450);
+  const animatedShortlisted = useCountUp(summary?.kpi_stats?.shortlisted ?? 0, 450);
+  const animatedPending = useCountUp(summary?.kpi_stats?.pending_review ?? 0, 450);
+
   // Handle "Upload CVs" click: 0 jobs -> create; 1 job -> navigate to it; 2+ jobs -> picker
   const handleUploadCvsClick = () => {
     if (!summary || summary.jobs.length === 0) {
@@ -115,6 +132,12 @@ export const DashboardPage: React.FC = () => {
   const step3Done = Boolean(summary?.onboarding.has_reviews);
   const step4Done = Boolean(hasExported || summary?.onboarding.has_exports);
   const isAllOnboardingDone = step1Done && step2Done && step3Done && step4Done;
+
+  // Onboarding card is shown as primary hero when 0 jobs, or until 4 steps completed/dismissed when jobs >= 1
+  const showOnboarding =
+    !summaryLoading &&
+    summary &&
+    (isZeroJobs || (!isOnboardingDismissed && !isAllOnboardingDone));
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
@@ -139,10 +162,10 @@ export const DashboardPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Action Buttons */}
+        {/* Action Buttons: "+ Create job" is primary green when 0 jobs; "Upload CVs" is primary when >= 1 jobs */}
         <div className="flex items-center gap-2.5">
           <Button
-            variant="secondary"
+            variant={isZeroJobs ? 'primary' : 'secondary'}
             size="sm"
             onClick={() => setIsCreateJobOpen(true)}
           >
@@ -150,18 +173,116 @@ export const DashboardPage: React.FC = () => {
             <span>Create job</span>
           </Button>
 
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleUploadCvsClick}
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Upload CVs</span>
-          </Button>
+          {isZeroJobs ? (
+            <span title="Create a job first" className="inline-block">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={true}
+                className="opacity-50 cursor-not-allowed pointer-events-none"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload CVs</span>
+              </Button>
+            </span>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleUploadCvsClick}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Upload CVs</span>
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Loading Skeletons */}
+      {/* ── Section B: Real-Data KPI Strip ─────────────────────────────────── */}
+      {summaryLoading ? (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 animate-card-entrance [animation-delay:0ms]">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="p-3.5 sm:p-4 rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] animate-pulse space-y-2.5"
+            >
+              <div className="flex items-center justify-between">
+                <div className="h-3 w-16 bg-[#F0ECE1] dark:bg-[#2E2C28] rounded" />
+                <div className="h-6 w-6 bg-[#F0ECE1] dark:bg-[#2E2C28] rounded" />
+              </div>
+              <div className="h-7 w-12 bg-[#F0ECE1] dark:bg-[#2E2C28] rounded" />
+            </div>
+          ))}
+        </div>
+      ) : summary ? (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 animate-card-entrance [animation-delay:0ms]">
+          {/* Card 1: Active Jobs */}
+          <div className="p-3.5 sm:p-4 rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] transition-all duration-150 hover:border-[#D5CFC4] dark:hover:border-[#3D3A34] flex flex-col justify-between space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#736E65] dark:text-[#A8A29E]">Active Jobs</span>
+              <div className="p-1.5 rounded-[6px] bg-[#FAF8F5] dark:bg-[#252420] text-[#736E65] dark:text-[#A8A29E]">
+                <Briefcase className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-xl sm:text-2xl font-bold tracking-tight text-[#1A1A17] dark:text-[#EAE7E1] tabular-nums">
+              {animatedJobs}
+            </div>
+          </div>
+
+          {/* Card 2: Screened CVs */}
+          <div className="p-3.5 sm:p-4 rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] transition-all duration-150 hover:border-[#D5CFC4] dark:hover:border-[#3D3A34] flex flex-col justify-between space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#736E65] dark:text-[#A8A29E]">Screened CVs</span>
+              <div className="p-1.5 rounded-[6px] bg-[#FAF8F5] dark:bg-[#252420] text-[#736E65] dark:text-[#A8A29E]">
+                <FileText className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-xl sm:text-2xl font-bold tracking-tight text-[#1A1A17] dark:text-[#EAE7E1] tabular-nums">
+              {animatedScreened}
+            </div>
+          </div>
+
+          {/* Card 3: Shortlisted */}
+          <div className="p-3.5 sm:p-4 rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] transition-all duration-150 hover:border-[#D5CFC4] dark:hover:border-[#3D3A34] flex flex-col justify-between space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#736E65] dark:text-[#A8A29E]">Shortlisted</span>
+              <div className="p-1.5 rounded-[6px] bg-[#1F5D50]/10 text-[#1F5D50] dark:text-[#38A189]">
+                <UserCheck className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-xl sm:text-2xl font-bold tracking-tight text-[#1F5D50] dark:text-[#38A189] tabular-nums">
+              {animatedShortlisted}
+            </div>
+          </div>
+
+          {/* Card 4: Pending Review */}
+          <div className="p-3.5 sm:p-4 rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] transition-all duration-150 hover:border-[#D5CFC4] dark:hover:border-[#3D3A34] flex flex-col justify-between space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#736E65] dark:text-[#A8A29E]">Pending Review</span>
+              <div
+                className={`p-1.5 rounded-[6px] ${
+                  (summary.kpi_stats?.pending_review ?? 0) > 0
+                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                    : 'bg-[#FAF8F5] dark:bg-[#252420] text-[#736E65] dark:text-[#A8A29E]'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div
+              className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums ${
+                (summary.kpi_stats?.pending_review ?? 0) > 0
+                  ? 'text-[#D97706] dark:text-[#F59E0B]'
+                  : 'text-[#736E65] dark:text-[#A8A29E]'
+              }`}
+            >
+              {animatedPending}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Loading Skeletons for sections below KPI strip */}
       {summaryLoading && (
         <div className="space-y-6">
           <div className="p-6 rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] animate-pulse space-y-3">
@@ -176,9 +297,9 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* ── Section E: First-run Onboarding Checklist ───────────────────────── */}
-      {!summaryLoading && !isOnboardingDismissed && !isAllOnboardingDone && (
-        <div className="p-5 rounded-[8px] border border-[#D1E6DC] dark:border-[#204A3B] bg-[#F2F7F4] dark:bg-[#152720] relative">
+      {/* ── Section C: Onboarding / Getting Started Checklist ─────────────────── */}
+      {showOnboarding && (
+        <div className="animate-card-entrance [animation-delay:50ms] p-5 rounded-[8px] border border-[#D1E6DC] dark:border-[#204A3B] bg-[#F2F7F4] dark:bg-[#152720] relative">
           <div className="flex items-start justify-between gap-3 mb-3">
             <div>
               <h2 className="text-sm font-semibold text-[#1F5D50] dark:text-[#4ADE80] flex items-center gap-2">
@@ -186,17 +307,21 @@ export const DashboardPage: React.FC = () => {
                 <span>Getting started with AI CV screening</span>
               </h2>
               <p className="text-xs text-[#52796F] dark:text-[#84A98C] mt-0.5">
-                Complete these 4 simple steps to screen, evaluate, and export your candidate pool.
+                {isZeroJobs
+                  ? 'Get your first screening results in under 2 minutes.'
+                  : 'Complete these 4 simple steps to screen, evaluate, and export your candidate pool.'}
               </p>
             </div>
-            <button
-              onClick={handleDismissOnboarding}
-              className="p-1 rounded text-[#52796F] hover:text-[#1F5D50] dark:text-[#84A98C] dark:hover:text-[#4ADE80]"
-              title="Dismiss checklist"
-              aria-label="Dismiss checklist"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {!isZeroJobs && (
+              <button
+                onClick={handleDismissOnboarding}
+                className="p-1 rounded text-[#52796F] hover:text-[#1F5D50] dark:text-[#84A98C] dark:hover:text-[#4ADE80] transition-colors"
+                title="Dismiss checklist"
+                aria-label="Dismiss checklist"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
@@ -220,7 +345,7 @@ export const DashboardPage: React.FC = () => {
                 Define required skills and experience years.
               </p>
               {!step1Done ? (
-                <Button variant="secondary" size="sm" onClick={() => setIsCreateJobOpen(true)}>
+                <Button variant="primary" size="sm" onClick={() => setIsCreateJobOpen(true)}>
                   Create job
                 </Button>
               ) : (
@@ -250,7 +375,13 @@ export const DashboardPage: React.FC = () => {
                 Upload PDF or DOCX resumes to score.
               </p>
               {!step2Done ? (
-                <Button variant="secondary" size="sm" onClick={handleUploadCvsClick}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleUploadCvsClick}
+                  disabled={isZeroJobs}
+                  title={isZeroJobs ? 'Create a job first' : undefined}
+                >
                   Upload CVs
                 </Button>
               ) : (
@@ -283,6 +414,7 @@ export const DashboardPage: React.FC = () => {
                 <Button
                   variant="secondary"
                   size="sm"
+                  disabled={!step2Done}
                   onClick={() => {
                     if (summary?.jobs && summary.jobs.length > 0) {
                       navigate(`/jobs/${summary.jobs[0].id}`);
@@ -323,6 +455,7 @@ export const DashboardPage: React.FC = () => {
                 <Button
                   variant="secondary"
                   size="sm"
+                  disabled={!step2Done}
                   onClick={() => {
                     if (summary?.jobs && summary.jobs.length > 0) {
                       navigate(`/jobs/${summary.jobs[0].id}`);
@@ -343,9 +476,9 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* ── Section B: Needs your attention ──────────────────────────────── */}
-      {!summaryLoading && summary && (
-        <div className="rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] overflow-hidden">
+      {/* ── Section D: Needs your attention (Only shown when total_jobs >= 1) ─── */}
+      {!summaryLoading && summary && !isZeroJobs && (
+        <div className="animate-card-entrance [animation-delay:50ms] rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[#F0ECE1] dark:border-[#2E2C28] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-semibold text-[#1A1A17] dark:text-[#EAE7E1]">
@@ -377,7 +510,7 @@ export const DashboardPage: React.FC = () => {
                 {summary.attention_items.map((item) => (
                   <div
                     key={`${item.type}_${item.id}`}
-                    className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                    className="py-3.5 first:pt-0 last:pb-0 px-3 -mx-3 rounded-[6px] transition-all duration-150 hover:bg-[#FAF8F5] dark:hover:bg-[#252420]/50 hover:ring-1 hover:ring-[#E6E1D8] dark:hover:ring-[#2E2C28] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                   >
                     <div className="flex items-start gap-3">
                       {item.type === 'failed' ? (
@@ -466,9 +599,9 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* ── Section C: Your jobs ─────────────────────────────────────────── */}
+      {/* ── Section E: Your jobs ─────────────────────────────────────────── */}
       {!summaryLoading && summary && (
-        <div className="rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] overflow-hidden">
+        <div className="animate-card-entrance [animation-delay:100ms] rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[#F0ECE1] dark:border-[#2E2C28] flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#1A1A17] dark:text-[#EAE7E1]">
               Your jobs ({summary.total_jobs})
@@ -504,7 +637,7 @@ export const DashboardPage: React.FC = () => {
                   return (
                     <div
                       key={job.id}
-                      className="py-4 first:pt-0 last:pb-0 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+                      className="py-4 first:pt-0 last:pb-0 px-3 -mx-3 rounded-[6px] transition-all duration-150 hover:bg-[#FAF8F5] dark:hover:bg-[#252420]/50 hover:ring-1 hover:ring-[#E6E1D8] dark:hover:ring-[#2E2C28] flex flex-col md:flex-row md:items-center md:justify-between gap-4"
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
@@ -521,12 +654,12 @@ export const DashboardPage: React.FC = () => {
                           </span>
                           <span>•</span>
                           <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
+                            <Clock className="w-3.5 h-3.5" />
                             <span>Active {formatRelativeTime(job.last_activity_at)}</span>
                           </span>
                         </div>
 
-                        {/* Stacked verdict bar */}
+                        {/* Stacked verdict bar with smooth width fill animation */}
                         <div className="mt-3 max-w-md">
                           <div
                             className="h-2.5 w-full bg-[#EAE6DF] dark:bg-[#2A2925] rounded-full overflow-hidden flex"
@@ -538,9 +671,9 @@ export const DashboardPage: React.FC = () => {
                               <>
                                 {sPct > 0 && (
                                   <div
-                                    style={{ width: `${sPct}%` }}
+                                    style={{ width: barsMounted ? `${sPct}%` : '0%' }}
                                     onClick={() => navigate(`/jobs/${job.id}?recommendation=Shortlist`)}
-                                    className="h-full bg-[#1F5D50] hover:opacity-85 transition-opacity cursor-pointer"
+                                    className="h-full bg-[#1F5D50] hover:opacity-85 transition-all duration-500 ease-out cursor-pointer"
                                     title={`Shortlist: ${job.verdict_counts.shortlist} (${Math.round(
                                       sPct
                                     )}%) — click to filter`}
@@ -548,9 +681,9 @@ export const DashboardPage: React.FC = () => {
                                 )}
                                 {mPct > 0 && (
                                   <div
-                                    style={{ width: `${mPct}%` }}
+                                    style={{ width: barsMounted ? `${mPct}%` : '0%' }}
                                     onClick={() => navigate(`/jobs/${job.id}?recommendation=Maybe`)}
-                                    className="h-full bg-[#D97706] hover:opacity-85 transition-opacity cursor-pointer"
+                                    className="h-full bg-[#D97706] hover:opacity-85 transition-all duration-500 ease-out cursor-pointer"
                                     title={`Maybe: ${job.verdict_counts.maybe} (${Math.round(
                                       mPct
                                     )}%) — click to filter`}
@@ -558,9 +691,9 @@ export const DashboardPage: React.FC = () => {
                                 )}
                                 {rPct > 0 && (
                                   <div
-                                    style={{ width: `${rPct}%` }}
+                                    style={{ width: barsMounted ? `${rPct}%` : '0%' }}
                                     onClick={() => navigate(`/jobs/${job.id}?recommendation=Reject`)}
-                                    className="h-full bg-[#DC2626] hover:opacity-85 transition-opacity cursor-pointer"
+                                    className="h-full bg-[#DC2626] hover:opacity-85 transition-all duration-500 ease-out cursor-pointer"
                                     title={`Reject: ${job.verdict_counts.reject} (${Math.round(
                                       rPct
                                     )}%) — click to filter`}
@@ -617,9 +750,9 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* ── Section D: Recent activity ───────────────────────────────────── */}
+      {/* ── Section F: Recent activity ───────────────────────────────────── */}
       {!summaryLoading && summary && (
-        <div className="rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] overflow-hidden">
+        <div className="animate-card-entrance [animation-delay:150ms] rounded-[8px] border border-[#E6E1D8] dark:border-[#2E2C28] bg-white dark:bg-[#1E1D1A] overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[#F0ECE1] dark:border-[#2E2C28] flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#1A1A17] dark:text-[#EAE7E1]">
               Recent activity
@@ -638,7 +771,7 @@ export const DashboardPage: React.FC = () => {
                   <div
                     key={activity.id}
                     onClick={() => setSelectedCandidateId(activity.candidate_id)}
-                    className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 hover:bg-[#FAF8F5]/60 dark:hover:bg-[#252420]/40 -mx-2 px-2 rounded cursor-pointer transition-colors"
+                    className="py-3 first:pt-0 last:pb-0 px-3 -mx-3 rounded-[6px] cursor-pointer transition-all duration-150 hover:bg-[#FAF8F5] dark:hover:bg-[#252420]/50 hover:ring-1 hover:ring-[#E6E1D8] dark:hover:ring-[#2E2C28] flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {activity.type === 'reviewed' ? (
@@ -669,9 +802,14 @@ export const DashboardPage: React.FC = () => {
 
                     <div className="shrink-0 flex items-center gap-2">
                       {activity.verdict && activity.verdict !== 'Failed' && (
-                        <RecommendationBadge recommendation={activity.verdict} size="sm" />
+                        <RecommendationBadge
+                          recommendation={
+                            activity.verdict as 'Shortlist' | 'Maybe' | 'Reject'
+                          }
+                          size="sm"
+                        />
                       )}
-                      <span className="text-[11px] text-[#736E65] dark:text-[#A8A29E] tabular-nums whitespace-nowrap">
+                      <span className="text-[11px] text-[#736E65] dark:text-[#A8A29E] whitespace-nowrap">
                         {formatRelativeTime(activity.timestamp)}
                       </span>
                     </div>
@@ -718,7 +856,7 @@ export const DashboardPage: React.FC = () => {
         jobs={summary?.jobs || []}
       />
 
-      {/* ── Scoring Explanation Help Modal ──────────────────────────────── */}
+      {/* ── Scoring Explanation Modal ────────────────────────────────────── */}
       <ScoringExplanationModal
         isOpen={isScoringHelpOpen}
         onClose={() => setIsScoringHelpOpen(false)}

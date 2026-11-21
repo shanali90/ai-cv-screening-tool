@@ -64,6 +64,22 @@
   height: 5px;
 }
 
+/* Staggered card entrance micro-animation (200ms ease-out, 6px upward slide) */
+@keyframes card-entrance {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-entrance {
+  animation: card-entrance 200ms ease-out both;
+}
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }

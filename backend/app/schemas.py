@@ -234,9 +234,17 @@ class OnboardingStats(BaseModel):
     has_exports: bool = False
 
 
+class DashboardKpiStats(BaseModel):
+    active_jobs: int = 0
+    screened_cvs: int = 0
+    shortlisted: int = 0
+    pending_review: int = 0
+
+
 class DashboardSummaryResponse(BaseModel):
     total_jobs: int
     total_candidates: int
+    kpi_stats: DashboardKpiStats = Field(default_factory=DashboardKpiStats)
     attention_items: list[AttentionItem]
     jobs: list[DashboardJobItem]
     recent_activity: list[RecentActivityItem]

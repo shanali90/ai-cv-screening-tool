@@ -51,9 +51,17 @@ export interface OnboardingStats {
   has_exports?: boolean;
 }
 
+export interface DashboardKpiStats {
+  active_jobs: number;
+  screened_cvs: number;
+  shortlisted: number;
+  pending_review: number;
+}
+
 export interface DashboardSummaryResponse {
   total_jobs: number;
   total_candidates: number;
+  kpi_stats: DashboardKpiStats;
   attention_items: AttentionItem[];
   jobs: DashboardJobItem[];
   recent_activity: RecentActivityItem[];

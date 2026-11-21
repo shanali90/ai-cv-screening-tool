@@ -12,6 +12,7 @@ from app.routers.auth import get_current_user
 from app.schemas import (
     AttentionItem,
     DashboardJobItem,
+    DashboardKpiStats,
     DashboardSummaryResponse,
     JobVerdictCounts,
     OnboardingStats,
@@ -47,6 +48,10 @@ def get_dashboard_summary(
     total_candidates = 0
     has_reviews = False
 
+    screened_cvs = 0
+    shortlisted_kpi = 0
+    pending_review_kpi = 0
+
     attention_items: list[AttentionItem] = []
     dashboard_jobs: list[DashboardJobItem] = []
     all_activities: list[RecentActivityItem] = []
@@ -75,6 +80,20 @@ def get_dashboard_summary(
                 maybe_count += 1
             elif effective_verdict == "Reject":
                 reject_count += 1
+
+            # Track KPI strip counters
+            if cand.status == "completed":
+                screened_cvs += 1
+                if effective_verdict == "Shortlist":
+                    shortlisted_kpi += 1
+                elif (
+                    effective_verdict == "Maybe"
+                    and not cand.hr_override_status
+                    and not cand.hr_notes
+                ):
+                    pending_review_kpi += 1
+            elif cand.status == "failed":
+                pending_review_kpi += 1
 
             # Activity timestamp tracking
             cand_time = cand.reviewed_at or cand.created_at
@@ -226,6 +245,12 @@ def get_dashboard_summary(
     return DashboardSummaryResponse(
         total_jobs=total_jobs,
         total_candidates=total_candidates,
+        kpi_stats=DashboardKpiStats(
+            active_jobs=total_jobs,
+            screened_cvs=screened_cvs,
+            shortlisted=shortlisted_kpi,
+            pending_review=pending_review_kpi,
+        ),
         attention_items=attention_items[:20],
         jobs=dashboard_jobs,
         recent_activity=recent_8,

@@ -73,6 +73,10 @@ def test_dashboard_summary_empty(client: TestClient):
 
     assert data["total_jobs"] == 0
     assert data["total_candidates"] == 0
+    assert data["kpi_stats"]["active_jobs"] == 0
+    assert data["kpi_stats"]["screened_cvs"] == 0
+    assert data["kpi_stats"]["shortlisted"] == 0
+    assert data["kpi_stats"]["pending_review"] == 0
     assert len(data["attention_items"]) == 0
     assert len(data["jobs"]) == 0
     assert len(data["recent_activity"]) == 0
@@ -114,6 +118,10 @@ def test_dashboard_summary_with_attention_and_jobs(client: TestClient):
 
     assert summary["total_jobs"] == 1
     assert summary["total_candidates"] == 2
+    assert summary["kpi_stats"]["active_jobs"] == 1
+    assert summary["kpi_stats"]["screened_cvs"] == 1
+    assert summary["kpi_stats"]["shortlisted"] == 1
+    assert summary["kpi_stats"]["pending_review"] == 1
     assert summary["onboarding"]["has_jobs"] is True
     assert summary["onboarding"]["has_candidates"] is True
 
@@ -137,7 +145,7 @@ def test_dashboard_cross_user_isolation(client: TestClient):
     """User B cannot see User A's jobs, attention items, or recent activity."""
     client_a = create_authenticated_client(client, "user_a@domain.com")
     job_id_a = _create_job(client_a, "Confidential Project Lead")
-    doc = _make_sample_docx("Confidential candidate text")
+    doc = _make_sample_docx("Confidential candidate profile with 8 years of software architecture experience.")
 
     with patch("app.routers.candidates.score_candidate", new_callable=AsyncMock) as mock_score:
         mock_score.return_value = (MOCK_AI_OUTPUT, "gemini-3-flash-preview")
@@ -151,6 +159,10 @@ def test_dashboard_cross_user_isolation(client: TestClient):
     assert res_a.status_code == 200
     assert res_a.json()["total_jobs"] == 1
     assert res_a.json()["total_candidates"] == 1
+    assert res_a.json()["kpi_stats"]["active_jobs"] == 1
+    assert res_a.json()["kpi_stats"]["screened_cvs"] == 1
+    assert res_a.json()["kpi_stats"]["shortlisted"] == 1
+    assert res_a.json()["kpi_stats"]["pending_review"] == 0
 
     # User B logs in
     client_b = create_authenticated_client(client, "user_b@domain.com")
@@ -158,6 +170,10 @@ def test_dashboard_cross_user_isolation(client: TestClient):
     assert res_b.status_code == 200
     assert res_b.json()["total_jobs"] == 0
     assert res_b.json()["total_candidates"] == 0
+    assert res_b.json()["kpi_stats"]["active_jobs"] == 0
+    assert res_b.json()["kpi_stats"]["screened_cvs"] == 0
+    assert res_b.json()["kpi_stats"]["shortlisted"] == 0
+    assert res_b.json()["kpi_stats"]["pending_review"] == 0
     assert len(res_b.json()["attention_items"]) == 0
     assert len(res_b.json()["jobs"]) == 0
     assert len(res_b.json()["recent_activity"]) == 0
@@ -227,4 +243,55 @@ def test_delete_candidate_updates_dashboard_counts_immediately(client: TestClien
     s2 = auth_client.get("/api/dashboard/summary").json()
     assert s2["total_candidates"] == 0
     assert s2["jobs"][0]["candidate_count"] == 0
+    assert s2["kpi_stats"]["screened_cvs"] == 0
+    assert s2["kpi_stats"]["shortlisted"] == 0
+
+
+def test_dashboard_kpi_counts_with_maybe_unreviewed(client: TestClient):
+    """Unreviewed Maybe candidates count toward pending_review; HR review updates KPI counts."""
+    auth_client = create_authenticated_client(client, "hr_kpi_maybe@dashboard.com")
+    job_id = _create_job(auth_client, "QA Automation Engineer")
+    doc = _make_sample_docx("Sample candidate profile with extensive software quality assurance experience.")
+
+    maybe_output = dict(MOCK_AI_OUTPUT)
+    maybe_output["recommendation"] = "Maybe"
+    maybe_output["sub_scores"] = {
+        "skills_match": 60.0,
+        "experience_relevance": 55.0,
+        "education_fit": 50.0,
+        "overall_relevance": 60.0,
+        "ml_project_quality": 50.0,
+    }
+    maybe_output["match_score"] = 58.0
+
+    with patch("app.routers.candidates.score_candidate", new_callable=AsyncMock) as mock_score:
+        mock_score.return_value = (maybe_output, "gemini-3-flash-preview")
+        upload_res = auth_client.post(
+            f"/api/jobs/{job_id}/candidates/upload",
+            files={"files": ("maybe_cand.docx", doc.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        )
+        assert upload_res.status_code == 200
+        cand_id = upload_res.json()["candidates"][0]["candidate_id"]
+
+    # Before review: pending_review must be 1, shortlisted must be 0
+    s1 = auth_client.get("/api/dashboard/summary").json()
+    assert s1["kpi_stats"]["active_jobs"] == 1
+    assert s1["kpi_stats"]["screened_cvs"] == 1
+    assert s1["kpi_stats"]["shortlisted"] == 0
+    assert s1["kpi_stats"]["pending_review"] == 1
+
+    # HR reviews candidate with override to Shortlist
+    rev_res = auth_client.patch(
+        f"/api/candidates/{cand_id}/review",
+        json={"hr_override_status": "Shortlist", "hr_notes": "Strong culture fit confirmed"},
+    )
+    assert rev_res.status_code == 200
+
+    # After review: pending_review must be 0, shortlisted must be 1
+    s2 = auth_client.get("/api/dashboard/summary").json()
+    assert s2["kpi_stats"]["active_jobs"] == 1
+    assert s2["kpi_stats"]["screened_cvs"] == 1
+    assert s2["kpi_stats"]["shortlisted"] == 1
+    assert s2["kpi_stats"]["pending_review"] == 0
+    assert s2["onboarding"]["has_reviews"] is True
 
