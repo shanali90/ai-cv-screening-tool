@@ -6,20 +6,24 @@ import {
   ExternalLink,
   Trash2,
   Loader2,
+  Users,
 } from 'lucide-react';
 import { getJobs, Job } from '../api/jobs';
 import {
   getAllCandidates,
   getCandidateDetail,
+  compareCandidates,
   CandidateListItem,
   CandidateDetail,
 } from '../api/candidates';
+import { useToast } from '../hooks/useToast';
 import { cn } from '../lib/utils';
 import { Button } from '../components/ui/Button';
 import { Input, Select } from '../components/ui/Input';
 import { Badge, RecommendationBadge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer';
+import { CandidateCompareModal } from '../components/CandidateCompareModal';
 import { CandidateActionModals } from '../components/CandidateActionModals';
 import { useCandidateActions } from '../hooks/useCandidateActions';
 
@@ -36,8 +40,21 @@ export const CandidatesPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<'score' | 'created_at' | 'name'>('score');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
 
+  const { toast } = useToast();
+
   // Drawer / Selection
   const [selectedCandidateId, setSelectedCandidateId] = useState<number | null>(null);
+
+  // Compare multi-selection state (2-3 candidates)
+  const [selectedCompareIds, setSelectedCompareIds] = useState<number[]>([]);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [compareCandidatesData, setCompareCandidatesData] = useState<CandidateDetail[]>([]);
+  const [isFetchingCompare, setIsFetchingCompare] = useState(false);
+
+  // Reset comparison selection whenever role filter changes
+  useEffect(() => {
+    setSelectedCompareIds([]);
+  }, [selectedJobId]);
 
   // Shared Candidate Actions (Re-screen, Delete, HR Review)
   const candidateActions = useCandidateActions({
@@ -45,6 +62,7 @@ export const CandidatesPage: React.FC = () => {
       if (selectedCandidateId === id) {
         setSelectedCandidateId(null);
       }
+      setSelectedCompareIds((prev) => prev.filter((candId) => candId !== id));
     },
   });
 
@@ -95,6 +113,53 @@ export const CandidatesPage: React.FC = () => {
     });
   }, [candidates, searchTerm]);
 
+  // Active job ID for current comparison selection
+  const activeCompareJobId = useMemo(() => {
+    if (selectedCompareIds.length === 0) return null;
+    const firstCand = candidates.find((c) => selectedCompareIds.includes(c.id));
+    return firstCand ? firstCand.job_id : null;
+  }, [candidates, selectedCompareIds]);
+
+  const activeCompareJobTitle = useMemo(() => {
+    if (activeCompareJobId === null) return undefined;
+    const matched = jobs.find((j) => j.id === activeCompareJobId);
+    return matched?.title;
+  }, [jobs, activeCompareJobId]);
+
+  const toggleCandidateCompare = (candId: number, candJobId: number) => {
+    setSelectedCompareIds((prev) => {
+      if (prev.includes(candId)) {
+        return prev.filter((id) => id !== candId);
+      }
+      if (prev.length > 0 && activeCompareJobId !== null && candJobId !== activeCompareJobId) {
+        toast('Compare candidates from the same job only.', 'info');
+        return prev;
+      }
+      if (prev.length >= 3) {
+        toast('You can compare at most 3 candidates at once.', 'info');
+        return prev;
+      }
+      return [...prev, candId];
+    });
+  };
+
+  const handleOpenCompare = async () => {
+    if (selectedCompareIds.length < 2) {
+      toast('Select 2 or 3 candidates to compare.', 'info');
+      return;
+    }
+    setIsFetchingCompare(true);
+    try {
+      const details = await compareCandidates(selectedCompareIds);
+      setCompareCandidatesData(details);
+      setIsCompareOpen(true);
+    } catch (err: any) {
+      toast(err?.message || 'Failed to load candidates for comparison.', 'error');
+    } finally {
+      setIsFetchingCompare(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -122,8 +187,22 @@ export const CandidatesPage: React.FC = () => {
           />
         </div>
 
-        {/* Filters */}
+        {/* Filters & Actions */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {selectedCompareIds.length > 0 && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleOpenCompare}
+              isLoading={isFetchingCompare}
+              disabled={selectedCompareIds.length < 2}
+              title={selectedCompareIds.length < 2 ? 'Select 2 or 3 candidates' : undefined}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Compare ({selectedCompareIds.length})</span>
+            </Button>
+          )}
+
           {/* Role Filter */}
           <Select
             value={selectedJobId}
@@ -215,6 +294,7 @@ export const CandidatesPage: React.FC = () => {
               <table className="w-full text-left border-collapse text-table-body">
                 <thead>
                   <tr className="border-b border-[#E6E1D8] dark:border-[#2E2C28] bg-[#F4F1EA]/60 dark:bg-[#262420]/60 text-ink-muted dark:text-ink-dark-muted text-caption font-medium normal-case">
+                    <th className="py-2.5 pl-3.5 pr-2 w-10 text-center"></th>
                     <th className="py-2.5 px-3.5">Candidate</th>
                     <th className="py-2.5 px-3.5">Applied role</th>
                     <th className="py-2.5 px-3.5 w-32">Score</th>
@@ -225,12 +305,49 @@ export const CandidatesPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E6E1D8]/60 dark:divide-[#2E2C28]/60">
-                  {filteredCandidates.map((cand) => (
-                    <tr
-                      key={cand.id}
-                      onClick={() => setSelectedCandidateId(cand.id)}
-                      className="hover:bg-[#F4F1EA]/50 dark:hover:bg-[#262420]/50 cursor-pointer transition-colors duration-150"
-                    >
+                  {filteredCandidates.map((cand) => {
+                    const isSelected = selectedCompareIds.includes(cand.id);
+                    const isOtherJob = activeCompareJobId !== null && cand.job_id !== activeCompareJobId;
+                    const isLimitReached = !isSelected && selectedCompareIds.length >= 3;
+                    const isDisabled = isOtherJob || isLimitReached;
+
+                    let checkboxTooltip = 'Select to compare';
+                    if (isSelected) {
+                      checkboxTooltip = 'Deselect candidate';
+                    } else if (isOtherJob) {
+                      checkboxTooltip = 'Compare candidates from the same job only';
+                    } else if (isLimitReached) {
+                      checkboxTooltip = 'Select up to 3 candidates to compare';
+                    }
+
+                    return (
+                      <tr
+                        key={cand.id}
+                        onClick={() => setSelectedCandidateId(cand.id)}
+                        className={cn(
+                          'hover:bg-[#F4F1EA]/50 dark:hover:bg-[#262420]/50 cursor-pointer transition-colors duration-150',
+                          isSelected && 'bg-[#1F5D50]/5 dark:bg-[#1F5D50]/10'
+                        )}
+                      >
+                        {/* Checkbox for comparison */}
+                        <td
+                          className="py-2.5 pl-3.5 pr-2 text-center"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!isDisabled || isSelected) {
+                              toggleCandidateCompare(cand.id, cand.job_id);
+                            }
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={isDisabled}
+                            title={checkboxTooltip}
+                            onChange={() => {}}
+                            className="rounded border-[#E6E1D8] dark:border-[#2E2C28] text-[#1F5D50] focus:ring-[#1F5D50] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          />
+                        </td>
                       {/* Candidate */}
                       <td className="py-2.5 px-3.5">
                         <div className="flex items-center gap-2">
@@ -356,30 +473,71 @@ export const CandidatesPage: React.FC = () => {
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-            {/* Mobile Cards View */}
-            <div className="md:hidden divide-y divide-[#E6E1D8] dark:divide-[#2E2C28]">
-              {filteredCandidates.map((cand) => (
+          {/* Mobile Cards View */}
+          <div className="md:hidden divide-y divide-[#E6E1D8] dark:divide-[#2E2C28]">
+            {filteredCandidates.map((cand) => {
+              const isSelected = selectedCompareIds.includes(cand.id);
+              const isOtherJob = activeCompareJobId !== null && cand.job_id !== activeCompareJobId;
+              const isLimitReached = !isSelected && selectedCompareIds.length >= 3;
+              const isDisabled = isOtherJob || isLimitReached;
+
+              let checkboxTooltip = 'Select to compare';
+              if (isSelected) {
+                checkboxTooltip = 'Deselect candidate';
+              } else if (isOtherJob) {
+                checkboxTooltip = 'Compare candidates from the same job only';
+              } else if (isLimitReached) {
+                checkboxTooltip = 'Select up to 3 candidates to compare';
+              }
+
+              return (
                 <div
                   key={cand.id}
                   onClick={() => setSelectedCandidateId(cand.id)}
-                  className="p-4 space-y-2.5 cursor-pointer hover:bg-[#F4F1EA]/50 dark:hover:bg-[#262420]/50 transition-colors"
+                  className={cn(
+                    'p-4 space-y-2.5 cursor-pointer hover:bg-[#F4F1EA]/50 dark:hover:bg-[#262420]/50 transition-colors',
+                    isSelected
+                      ? 'border-[#1F5D50] ring-1 ring-[#1F5D50]/20 bg-[#1F5D50]/5'
+                      : 'border-[#E6E1D8] dark:border-[#2E2C28]'
+                  )}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h4 className="text-table-body font-medium text-ink dark:text-ink-dark truncate">
-                          {cand.candidate_name || cand.filename}
-                        </h4>
-                        {cand.has_ml_work && <Badge variant="ml">ML</Badge>}
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div
+                        className="pt-0.5"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!isDisabled || isSelected) {
+                            toggleCandidateCompare(cand.id, cand.job_id);
+                          }
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={isDisabled}
+                          title={checkboxTooltip}
+                          onChange={() => {}}
+                          className="rounded border-[#E6E1D8] dark:border-[#2E2C28] text-[#1F5D50] focus:ring-[#1F5D50] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        />
                       </div>
-                      <p className="text-secondary font-medium text-ink-muted dark:text-ink-dark-muted truncate mt-0.5">
-                        {cand.job_title}
-                      </p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <h4 className="text-table-body font-medium text-ink dark:text-ink-dark truncate">
+                            {cand.candidate_name || cand.filename}
+                          </h4>
+                          {cand.has_ml_work && <Badge variant="ml">ML</Badge>}
+                        </div>
+                        <p className="text-secondary font-medium text-ink-muted dark:text-ink-dark-muted truncate mt-0.5">
+                          {cand.job_title}
+                        </p>
+                      </div>
                     </div>
 
                     <div className="text-right shrink-0">
@@ -437,32 +595,45 @@ export const CandidatesPage: React.FC = () => {
                     )}
                   </div>
                 </div>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Candidate Detail Slide-Over Drawer */}
-      <CandidateDetailDrawer
-        isOpen={selectedCandidateId !== null}
-        onClose={() => setSelectedCandidateId(null)}
-        candidateDetail={candidateDetail}
-        isLoading={detailLoading}
-        actions={candidateActions}
-      />
-
-      {/* Shared Action Modals (Delete & Re-screen confirmations) */}
-      <CandidateActionModals
-        deleteTarget={candidateActions.deleteTarget}
-        rescreenTarget={candidateActions.rescreenTarget}
-        isDeleting={candidateActions.isDeleting}
-        isRescreening={candidateActions.isRescreening}
-        onConfirmDelete={candidateActions.confirmDelete}
-        onCancelDelete={candidateActions.cancelDelete}
-        onConfirmRescreen={candidateActions.confirmRescreen}
-        onCancelRescreen={candidateActions.cancelRescreen}
-      />
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
-  );
+
+    {/* Candidate Detail Slide-Over Drawer */}
+    <CandidateDetailDrawer
+      isOpen={selectedCandidateId !== null}
+      onClose={() => setSelectedCandidateId(null)}
+      candidateDetail={candidateDetail}
+      isLoading={detailLoading}
+      actions={candidateActions}
+    />
+
+    {/* Shared Action Modals (Delete & Re-screen confirmations) */}
+    <CandidateActionModals
+      deleteTarget={candidateActions.deleteTarget}
+      rescreenTarget={candidateActions.rescreenTarget}
+      isDeleting={candidateActions.isDeleting}
+      isRescreening={candidateActions.isRescreening}
+      onConfirmDelete={candidateActions.confirmDelete}
+      onCancelDelete={candidateActions.cancelDelete}
+      onConfirmRescreen={candidateActions.confirmRescreen}
+      onCancelRescreen={candidateActions.cancelRescreen}
+    />
+
+    {/* Candidate Side-by-Side Comparison Modal */}
+    <CandidateCompareModal
+      isOpen={isCompareOpen}
+      onClose={() => setIsCompareOpen(false)}
+      candidates={compareCandidatesData}
+      jobTitle={activeCompareJobTitle}
+      onOpenCandidate={(candId) => {
+        setIsCompareOpen(false);
+        setSelectedCandidateId(candId);
+      }}
+    />
+  </div>
+);
 };

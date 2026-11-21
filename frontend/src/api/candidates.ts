@@ -103,6 +103,7 @@ export interface CandidateListItem {
 export interface CandidateDetail {
   id: number;
   job_id: number;
+  job_title?: string | null;
   filename: string;
   file_hash: string;
   status: 'processing' | 'completed' | 'failed';
@@ -251,6 +252,12 @@ export const getAllCandidates = async (
 
 export const getCandidateDetail = async (candidateId: number): Promise<CandidateDetail> => {
   return api.get<CandidateDetail>(`/candidates/${candidateId}`);
+};
+
+export const compareCandidates = async (candidateIds: number[]): Promise<CandidateDetail[]> => {
+  const params = new URLSearchParams();
+  candidateIds.forEach((id) => params.append('ids', id.toString()));
+  return api.get<CandidateDetail[]>(`/candidates/compare?${params.toString()}`);
 };
 
 export const reviewCandidate = async (

@@ -9,6 +9,7 @@ export interface CandidateCompareModalProps {
   isOpen: boolean;
   onClose: () => void;
   candidates: CandidateDetail[];
+  jobTitle?: string;
   onOpenCandidate?: (id: number) => void;
 }
 
@@ -16,9 +17,24 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
   isOpen,
   onClose,
   candidates,
+  jobTitle,
   onOpenCandidate,
 }) => {
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || candidates.length === 0) return null;
+
+  const effectiveJobTitle = jobTitle || candidates[0]?.job_title;
+  const isTwoCols = candidates.length === 2;
 
   // Compute best values for highlights
   const maxScore = Math.max(...candidates.map((c) => c.score ?? 0));
@@ -49,7 +65,11 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
               Candidate Comparison
             </h2>
             <p className="text-secondary text-ink-muted dark:text-ink-dark-muted mt-0.5">
-              Side-by-side evaluation of {candidates.length} candidates
+              {effectiveJobTitle ? (
+                <>Comparing {candidates.length} candidates for <span className="font-medium text-ink dark:text-ink-dark">{effectiveJobTitle}</span></>
+              ) : (
+                `Side-by-side evaluation of ${candidates.length} candidates`
+              )}
             </p>
           </div>
           <button
@@ -64,7 +84,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
         {/* Scrollable Comparison Content */}
         <div className="flex-1 overflow-auto p-6 space-y-6">
           {/* Main Candidates Header Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className={cn('grid grid-cols-1 gap-4', isTwoCols ? 'md:grid-cols-2' : 'md:grid-cols-3')}>
             {candidates.map((cand) => {
               const res = cand.result_json;
               const isTop = (cand.score ?? 0) === maxScore && maxScore > 0;
@@ -147,7 +167,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
             </div>
             <div className="divide-y divide-[#E6E1D8] dark:divide-[#2E2C28]">
               {/* Skills Match */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-center gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-center gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark">Skills match (40%)</span>
                 {candidates.map((cand) => {
                   const val = cand.result_json?.score_breakdown?.skills_match ?? 0;
@@ -160,7 +180,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
               </div>
 
               {/* Experience Relevance */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-center gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-center gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark">Experience relevance (25%)</span>
                 {candidates.map((cand) => {
                   const val = cand.result_json?.score_breakdown?.experience_relevance ?? 0;
@@ -173,7 +193,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
               </div>
 
               {/* Education Fit */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-center gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-center gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark">Education fit (10%)</span>
                 {candidates.map((cand) => {
                   const val = cand.result_json?.score_breakdown?.education_fit ?? 75;
@@ -186,7 +206,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
               </div>
 
               {/* Overall Relevance */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-center gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-center gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark">Overall relevance (15%)</span>
                 {candidates.map((cand) => {
                   const val = cand.result_json?.score_breakdown?.overall_relevance ?? 0;
@@ -199,7 +219,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
               </div>
 
               {/* ML Project Quality */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-center gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-center gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark">ML project quality (10%)</span>
                 {candidates.map((cand) => {
                   const val = cand.result_json?.score_breakdown?.ml_project_quality;
@@ -222,7 +242,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
             </div>
             <div className="divide-y divide-[#E6E1D8] dark:divide-[#2E2C28]">
               {/* Years of Experience */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-center gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-center gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark">Experience years</span>
                 {candidates.map((cand) => {
                   const yrs = cand.result_json?.years_of_experience;
@@ -243,7 +263,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
               </div>
 
               {/* Matched Skills */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-start gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-start gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark pt-1">Matched skills</span>
                 {candidates.map((cand) => {
                   const skills = cand.result_json?.skills_found || [];
@@ -267,7 +287,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
               </div>
 
               {/* Missing Skills */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-start gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-start gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark pt-1">Missing skills</span>
                 {candidates.map((cand) => {
                   const missing = cand.result_json?.missing_skills || [];
@@ -293,7 +313,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
               </div>
 
               {/* ML Projects */}
-              <div className="grid grid-cols-1 md:grid-cols-4 p-3.5 text-secondary items-start gap-2">
+              <div className={cn('grid grid-cols-1 p-3.5 text-secondary items-start gap-2', isTwoCols ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
                 <span className="font-medium text-ink dark:text-ink-dark pt-1">ML projects</span>
                 {candidates.map((cand) => {
                   const projects = cand.result_json?.ml_projects || [];
@@ -330,7 +350,7 @@ export const CandidateCompareModal: React.FC<CandidateCompareModalProps> = ({
                 Strengths & key concerns
               </h3>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E6E1D8] dark:divide-[#2E2C28] p-4 gap-4">
+            <div className={cn('grid grid-cols-1 divide-y md:divide-y-0 md:divide-x divide-[#E6E1D8] dark:divide-[#2E2C28] p-4 gap-4', isTwoCols ? 'md:grid-cols-2' : 'md:grid-cols-3')}>
               {candidates.map((cand) => {
                 const strengths = cand.result_json?.key_strengths || [];
                 const concerns = cand.result_json?.concerns || [];

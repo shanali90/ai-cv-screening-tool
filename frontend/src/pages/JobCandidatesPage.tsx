@@ -21,6 +21,7 @@ import { getJobs, Job } from '../api/jobs';
 import {
   getPaginatedCandidates,
   getCandidateDetail,
+  compareCandidates,
   uploadCandidates,
   exportJobCandidatesCsv,
   exportJobCandidatesPdf,
@@ -245,18 +246,16 @@ export const JobCandidatesPage: React.FC = () => {
   // Open Compare Modal
   const handleOpenCompare = async () => {
     if (selectedCompareIds.length < 2) {
-      toast('Select at least 2 candidates to compare.', 'info');
+      toast('Select 2 or 3 candidates to compare.', 'info');
       return;
     }
     setIsFetchingCompare(true);
     try {
-      const details = await Promise.all(
-        selectedCompareIds.map((id) => getCandidateDetail(id))
-      );
+      const details = await compareCandidates(selectedCompareIds);
       setCompareCandidatesData(details);
       setIsCompareOpen(true);
-    } catch (err) {
-      toast('Failed to load candidate details for comparison.', 'error');
+    } catch (err: any) {
+      toast(err?.message || 'Failed to load candidate details for comparison.', 'error');
     } finally {
       setIsFetchingCompare(false);
     }
@@ -609,6 +608,8 @@ export const JobCandidatesPage: React.FC = () => {
                 size="sm"
                 onClick={handleOpenCompare}
                 isLoading={isFetchingCompare}
+                disabled={selectedCompareIds.length < 2}
+                title={selectedCompareIds.length < 2 ? 'Select 2 or 3 candidates' : undefined}
               >
                 <Users className="w-3.5 h-3.5" />
                 <span>Compare ({selectedCompareIds.length})</span>
@@ -793,6 +794,12 @@ export const JobCandidatesPage: React.FC = () => {
                 {candidates.map((c, idx) => {
                   const rank = (pageFromUrl - 1) * 25 + idx + 1;
                   const isCompareSelected = selectedCompareIds.includes(c.id);
+                  const isCompareDisabled = !isCompareSelected && selectedCompareIds.length >= 3;
+                  const compareTooltip = isCompareSelected
+                    ? 'Deselect candidate'
+                    : isCompareDisabled
+                    ? 'Select up to 3 candidates to compare'
+                    : 'Select to compare';
                   const effectiveVerdict = c.hr_override_status || c.recommendation;
 
                   return (
@@ -809,15 +816,18 @@ export const JobCandidatesPage: React.FC = () => {
                         className="py-3 pl-4 pr-2"
                         onClick={(e) => {
                           e.stopPropagation();
-                          toggleCandidateCompare(c.id);
+                          if (!isCompareDisabled || isCompareSelected) {
+                            toggleCandidateCompare(c.id);
+                          }
                         }}
                       >
                         <input
                           type="checkbox"
                           checked={isCompareSelected}
+                          disabled={isCompareDisabled}
                           onChange={() => {}}
-                          className="rounded border-[#E6E1D8] dark:border-[#2E2C28] text-[#1F5D50] focus:ring-[#1F5D50]"
-                          title="Select to compare"
+                          className="rounded border-[#E6E1D8] dark:border-[#2E2C28] text-[#1F5D50] focus:ring-[#1F5D50] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          title={compareTooltip}
                         />
                       </td>
 
@@ -935,6 +945,12 @@ export const JobCandidatesPage: React.FC = () => {
             {candidates.map((c, idx) => {
               const rank = (pageFromUrl - 1) * 25 + idx + 1;
               const isCompareSelected = selectedCompareIds.includes(c.id);
+              const isCompareDisabled = !isCompareSelected && selectedCompareIds.length >= 3;
+              const compareTooltip = isCompareSelected
+                ? 'Deselect candidate'
+                : isCompareDisabled
+                ? 'Select up to 3 candidates to compare'
+                : 'Select to compare';
               const effectiveVerdict = c.hr_override_status || c.recommendation;
 
               return (
@@ -953,12 +969,16 @@ export const JobCandidatesPage: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={isCompareSelected}
+                        disabled={isCompareDisabled}
+                        title={compareTooltip}
                         onChange={(e) => {
                           e.stopPropagation();
-                          toggleCandidateCompare(c.id);
+                          if (!isCompareDisabled || isCompareSelected) {
+                            toggleCandidateCompare(c.id);
+                          }
                         }}
                         onClick={(e) => e.stopPropagation()}
-                        className="rounded border-[#E6E1D8] dark:border-[#2E2C28] text-[#1F5D50]"
+                        className="rounded border-[#E6E1D8] dark:border-[#2E2C28] text-[#1F5D50] focus:ring-[#1F5D50] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                       />
                       <span className="text-caption text-ink-muted tabular-nums">#{rank}</span>
                       <span className="font-medium text-body text-ink dark:text-ink-dark truncate">
@@ -1070,6 +1090,7 @@ export const JobCandidatesPage: React.FC = () => {
         isOpen={isCompareOpen}
         onClose={() => setIsCompareOpen(false)}
         candidates={compareCandidatesData}
+        jobTitle={currentJob?.title}
         onOpenCandidate={(candId) => {
           setIsCompareOpen(false);
           setSelectedCandidateId(candId);

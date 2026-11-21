@@ -107,6 +107,7 @@ class CandidateDetailResponse(BaseModel):
 
     id: int
     job_id: int
+    job_title: Optional[str] = None
     filename: str
     file_hash: str
     status: str

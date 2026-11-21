@@ -755,6 +755,106 @@ def list_all_candidates(
     return items
 
 
+def _sync_candidate_canonical_recommendation(candidate: Candidate, db: Session) -> None:
+    """Guarantee canonical recommendation synchronization with candidate score."""
+    if candidate.score is not None:
+        canonical_rec = score_to_recommendation(candidate.score)
+        changed = False
+        if candidate.recommendation != canonical_rec:
+            candidate.recommendation = canonical_rec
+            changed = True
+        if candidate.result_json:
+            rj = dict(candidate.result_json)
+            if rj.get("recommendation") != canonical_rec:
+                rj["recommendation"] = canonical_rec
+                changed = True
+            if "score_breakdown" in rj and isinstance(rj["score_breakdown"], dict):
+                sb = dict(rj["score_breakdown"])
+                if sb.get("recommendation") != canonical_rec:
+                    sb["recommendation"] = canonical_rec
+                    rj["score_breakdown"] = sb
+                    changed = True
+            if changed:
+                candidate.result_json = rj
+        if changed:
+            db.commit()
+            db.refresh(candidate)
+
+
+# ── Compare Candidates ─────────────────────────────────────────────────────
+
+@router.get(
+    "/candidates/compare",
+    response_model=List[CandidateDetailResponse],
+    summary="Compare 2 to 3 candidates from the same job",
+)
+def compare_candidates(
+    request: Request,
+    ids: List[str] = Query(..., description="Candidate IDs to compare (e.g. ?ids=1&ids=2 or ?ids=1,2)"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> List[CandidateDetailResponse]:
+    """Retrieve full details for 2 or 3 candidates belonging to the same job."""
+    parsed_ids: List[int] = []
+    for item in ids:
+        for part in str(item).split(","):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                parsed_ids.append(int(part))
+            except ValueError:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid candidate ID: {part}",
+                )
+
+    if len(parsed_ids) < 2 or len(parsed_ids) > 3:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Comparison requires between 2 and 3 candidates",
+        )
+
+    if len(set(parsed_ids)) != len(parsed_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Duplicate candidate IDs provided",
+        )
+
+    # Fetch candidates belonging to the current user
+    candidates = db.scalars(
+        select(Candidate)
+        .join(Job, Candidate.job_id == Job.id)
+        .where(Candidate.id.in_(parsed_ids), Job.user_id == current_user.id)
+    ).all()
+
+    if len(candidates) != len(parsed_ids):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate not found or access denied",
+        )
+
+    # Validate same-job rule
+    job_ids = {c.job_id for c in candidates}
+    if len(job_ids) != 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="All candidates compared must belong to the same job",
+        )
+
+    cand_by_id = {c.id: c for c in candidates}
+    results: List[CandidateDetailResponse] = []
+    for cid in parsed_ids:
+        c = cand_by_id[cid]
+        _sync_candidate_canonical_recommendation(c, db)
+        item = CandidateDetailResponse.model_validate(c)
+        if c.job:
+            item.job_title = c.job.title
+        results.append(item)
+
+    return results
+
+
 # ── Candidate Details ───────────────────────────────────────────────────────
 
 @router.get(
@@ -779,31 +879,12 @@ def get_candidate_detail(
             detail="Candidate not found or access denied",
         )
 
-    # Guarantee canonical recommendation synchronization
-    if candidate.score is not None:
-        canonical_rec = score_to_recommendation(candidate.score)
-        changed = False
-        if candidate.recommendation != canonical_rec:
-            candidate.recommendation = canonical_rec
-            changed = True
-        if candidate.result_json:
-            rj = dict(candidate.result_json)
-            if rj.get("recommendation") != canonical_rec:
-                rj["recommendation"] = canonical_rec
-                changed = True
-            if "score_breakdown" in rj and isinstance(rj["score_breakdown"], dict):
-                sb = dict(rj["score_breakdown"])
-                if sb.get("recommendation") != canonical_rec:
-                    sb["recommendation"] = canonical_rec
-                    rj["score_breakdown"] = sb
-                    changed = True
-            if changed:
-                candidate.result_json = rj
-        if changed:
-            db.commit()
-            db.refresh(candidate)
+    _sync_candidate_canonical_recommendation(candidate, db)
 
-    return CandidateDetailResponse.model_validate(candidate)
+    res = CandidateDetailResponse.model_validate(candidate)
+    if candidate.job:
+        res.job_title = candidate.job.title
+    return res
 
 
 # ── Review Candidate (HR Override) ──────────────────────────────────────────
