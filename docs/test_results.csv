@@ -1,0 +1,6 @@
+file,job_title,category,intended_fit,actual_fit,score,model_used,duration_s,status,candidate_id,notes
+strong_01_lead_fullstack.pdf,TEST - Lead Full-Stack AI Engineer,strong,Shortlist,Shortlist,98.0,gemini-3-flash-preview,7.15,completed,28,"7 yrs exp, Staff Full-Stack. React, FastAPI, PostgreSQL, Docker, LLM integrations."
+strong_03_ml_engineer.pdf,TEST - Machine Learning Engineer,strong,Shortlist,Shortlist,98.0,gemini-3-flash-preview,7.33,completed,29,"4 yrs exp, Senior ML Engineer. PyTorch, TensorFlow, MLOps, Triton deployment."
+strong_05_senior_video_editor.pdf,TEST - Senior Video Editor,strong,Shortlist,Shortlist,98.0,gemini-3-flash-preview,5.22,completed,30,"5 yrs exp, Senior Video Producer. Premiere Pro, After Effects, DaVinci Resolve color grading."
+weak_01_junior_fullstack.pdf,TEST - Lead Full-Stack AI Engineer,weak,Maybe,Maybe,50.0,gemini-3-flash-preview,5.70,completed,31,"1.5 yrs exp vs 5+ required. Junior developer, knows React and basic FastAPI, no leadership or enterprise experience."
+weak_02_junior_ml.docx,TEST - Machine Learning Engineer,weak,Maybe,Reject,30.0,gemini-3-flash-preview,5.04,completed,32,"1 yr exp vs 3+ required. Junior data scientist, only basic scikit-learn, no production MLOps or Triton deployment."

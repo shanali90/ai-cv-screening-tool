@@ -39,6 +39,7 @@ frontend/dist/
 .pytest_cache/
 .coverage
 htmlcov/
+docs/.live_progress.json
 
 # Local Notes & Walkthroughs
 walkthrough.md
