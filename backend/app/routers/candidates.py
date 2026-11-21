@@ -136,8 +136,34 @@ async def upload_and_screen_candidates(
             )
             continue
 
+        # Early rejection using Content-Length / upload.size if available
+        if upload.size and upload.size > max_size_bytes:
+            failed_count += 1
+            results.append(
+                CandidateUploadResult(
+                    filename=filename,
+                    status="failed",
+                    error=f"File exceeds maximum size of {settings.MAX_FILE_SIZE_MB}MB",
+                )
+            )
+            continue
+
+        # Stream chunks with early size abort (never buffer whole oversized file in RAM)
+        CHUNK_SIZE = 64 * 1024
+        chunks = []
+        total_read = 0
+        is_oversized = False
+
         try:
-            file_bytes = await upload.read()
+            while True:
+                chunk = await upload.read(CHUNK_SIZE)
+                if not chunk:
+                    break
+                total_read += len(chunk)
+                if total_read > max_size_bytes:
+                    is_oversized = True
+                    break
+                chunks.append(chunk)
         except Exception as e:
             failed_count += 1
             results.append(
@@ -148,6 +174,19 @@ async def upload_and_screen_candidates(
                 )
             )
             continue
+
+        if is_oversized:
+            failed_count += 1
+            results.append(
+                CandidateUploadResult(
+                    filename=filename,
+                    status="failed",
+                    error=f"File exceeds maximum size of {settings.MAX_FILE_SIZE_MB}MB",
+                )
+            )
+            continue
+
+        file_bytes = b"".join(chunks)
 
         # Reject empty files
         if len(file_bytes) == 0:
@@ -161,18 +200,6 @@ async def upload_and_screen_candidates(
             )
             continue
 
-        # Reject oversized files
-        if len(file_bytes) > max_size_bytes:
-            failed_count += 1
-            results.append(
-                CandidateUploadResult(
-                    filename=filename,
-                    status="failed",
-                    error=f"File exceeds maximum size of {settings.MAX_FILE_SIZE_MB}MB",
-                )
-            )
-            continue
-
         # Verify magic byte signatures
         if ext == "pdf" and not (file_bytes.startswith(b"%PDF") or b"%PDF-" in file_bytes[:1024]):
             failed_count += 1
@@ -180,7 +207,7 @@ async def upload_and_screen_candidates(
                 CandidateUploadResult(
                     filename=filename,
                     status="failed",
-                    error="Could not read this PDF. Please check the file is not corrupted.",
+                    error="This file is not a real PDF. Please upload a genuine PDF or DOCX file.",
                 )
             )
             continue
@@ -562,7 +589,26 @@ def list_candidates_for_job(
             )
         )
 
-    if sort_by == "name":
+    if sort_by == "score":
+        if order == "desc":
+            items.sort(
+                key=lambda x: (
+                    -float(x.score) if x.score is not None else float("inf"),
+                    -float(len(x.matched_skills or [])),
+                    -(float(x.years_of_experience) if isinstance(x.years_of_experience, (int, float)) else 0.0),
+                    (x.candidate_name or x.filename).lower(),
+                )
+            )
+        else:
+            items.sort(
+                key=lambda x: (
+                    float(x.score) if x.score is not None else float("inf"),
+                    float(len(x.matched_skills or [])),
+                    (float(x.years_of_experience) if isinstance(x.years_of_experience, (int, float)) else 0.0),
+                    (x.candidate_name or x.filename).lower(),
+                )
+            )
+    elif sort_by == "name":
         items.sort(
             key=lambda x: (x.candidate_name or x.filename).lower(),
             reverse=(order == "desc"),
@@ -681,7 +727,26 @@ def list_all_candidates(
             )
         )
 
-    if sort_by == "name":
+    if sort_by == "score":
+        if order == "desc":
+            items.sort(
+                key=lambda x: (
+                    -float(x.score) if x.score is not None else float("inf"),
+                    -float(len(x.matched_skills or [])),
+                    -(float(x.years_of_experience) if isinstance(x.years_of_experience, (int, float)) else 0.0),
+                    (x.candidate_name or x.filename).lower(),
+                )
+            )
+        else:
+            items.sort(
+                key=lambda x: (
+                    float(x.score) if x.score is not None else float("inf"),
+                    float(len(x.matched_skills or [])),
+                    (float(x.years_of_experience) if isinstance(x.years_of_experience, (int, float)) else 0.0),
+                    (x.candidate_name or x.filename).lower(),
+                )
+            )
+    elif sort_by == "name":
         items.sort(
             key=lambda x: (x.candidate_name or x.filename).lower(),
             reverse=(order == "desc"),

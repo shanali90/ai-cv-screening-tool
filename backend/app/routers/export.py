@@ -131,6 +131,8 @@ def _get_job_and_filtered_candidates(
             "hr_verdict": c.hr_override_status or "",
             "hr_notes": c.hr_notes or "",
             "years_of_experience": f"{years_exp:.1f}" if isinstance(years_exp, (int, float)) else "N/A",
+            "years_exp_num": float(years_exp) if isinstance(years_exp, (int, float)) else 0.0,
+            "matched_skills_count": len(matched_skills),
             "education": edu_summary,
             "top_skills": ", ".join(matched_skills[:5]),
             "has_ml_work": "Yes" if has_ml else "No",
@@ -139,7 +141,26 @@ def _get_job_and_filtered_candidates(
             "created_at": c.created_at,
         })
 
-    if sort_by == "name":
+    if sort_by == "score":
+        if order == "desc":
+            items.sort(
+                key=lambda x: (
+                    -float(x["score"]) if x["score"] is not None else float("inf"),
+                    -float(x["matched_skills_count"]),
+                    -float(x["years_exp_num"]),
+                    x["name"].lower(),
+                )
+            )
+        else:
+            items.sort(
+                key=lambda x: (
+                    float(x["score"]) if x["score"] is not None else float("inf"),
+                    float(x["matched_skills_count"]),
+                    float(x["years_exp_num"]),
+                    x["name"].lower(),
+                )
+            )
+    elif sort_by == "name":
         items.sort(
             key=lambda x: x["name"].lower(),
             reverse=(order == "desc"),

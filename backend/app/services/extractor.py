@@ -64,7 +64,7 @@ def _extract_from_pdf(file_bytes: bytes) -> str:
     """Extract text from PDF using pdfplumber with fallback to pypdf."""
     # Validate magic bytes first
     if not (file_bytes.startswith(b"%PDF") or b"%PDF-" in file_bytes[:1024]):
-        raise CorruptedFileError("Could not read this PDF. Please check the file is not corrupted.")
+        raise CorruptedFileError("This file is not a real PDF. Could not read this PDF.")
 
     text_chunks: list[str] = []
 
@@ -118,7 +118,7 @@ def _extract_from_pdf(file_bytes: bytes) -> str:
 def _extract_from_docx(file_bytes: bytes) -> str:
     """Extract text from DOCX paragraphs and tables."""
     if not file_bytes.startswith(b"PK\x03\x04"):
-        raise CorruptedFileError("Could not read this DOCX. Please check the file is not corrupted.")
+        raise CorruptedFileError("This Word file is corrupted and could not be read. Please upload a valid DOCX or PDF.")
 
     try:
         doc = docx.Document(io.BytesIO(file_bytes))
@@ -139,8 +139,10 @@ def _extract_from_docx(file_bytes: bytes) -> str:
 
         return "\n".join(chunks).strip()
     except Exception as e:
-        # docx raises bad zipfile or key errors on corrupted docx
-        raise CorruptedFileError(f"Could not read this DOCX. Please check the file is not corrupted: {e}")
+        err_lower = str(e).lower()
+        if "xml" in err_lower or "char" in err_lower or "allowed range" in err_lower:
+            raise CorruptedFileError("This Word file contains invalid characters and could not be read. Please save it again or upload a PDF.")
+        raise CorruptedFileError("This Word file is corrupted and could not be read. Please upload a valid DOCX or PDF.")
 
 
 def extract_text(file_bytes: bytes, filename: str) -> Tuple[str, bool]:

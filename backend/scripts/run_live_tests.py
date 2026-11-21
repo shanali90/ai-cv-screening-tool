@@ -17,6 +17,7 @@ Safeguards:
 
 import argparse
 import csv
+import getpass
 import json
 import os
 import sys
@@ -30,7 +31,6 @@ import httpx
 try:
     from dotenv import load_dotenv
     load_dotenv()
-    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 except ImportError:
     pass
 
@@ -54,8 +54,20 @@ DEFAULT_LIVE_URL = "https://techwave-cv-screener.onrender.com"
 def resolve_credentials() -> Tuple[str, str]:
     email = (os.getenv("LIVE_EMAIL") or os.getenv("ADMIN_EMAIL") or "").strip()
     password = (os.getenv("LIVE_PASSWORD") or os.getenv("ADMIN_PASSWORD") or "").strip()
+    if not email:
+        try:
+            email = input("Enter live user email: ").strip()
+        except (KeyboardInterrupt, EOFError):
+            print("\n[!] Aborted.")
+            sys.exit(1)
+    if not password:
+        try:
+            password = getpass.getpass("Enter live user password: ").strip()
+        except (KeyboardInterrupt, EOFError):
+            print("\n[!] Aborted.")
+            sys.exit(1)
     if not email or not password:
-        print("[!] Error: LIVE_EMAIL and LIVE_PASSWORD must be configured in environment or backend/.env")
+        print("[!] Error: Email and password are required.")
         sys.exit(1)
     return email, password
 
@@ -236,7 +248,7 @@ def run_phase_errors(client: LiveClient, jobs_map: Dict[str, int]):
     upload_test_file("empty.pdf", "failed", "empty")
 
     # 4. txt_renamed_to_pdf.pdf
-    upload_test_file("txt_renamed_to_pdf.pdf", "failed", "corrupted")
+    upload_test_file("txt_renamed_to_pdf.pdf", "failed", "not a real pdf")
 
     # 5. wrong_type.png
     upload_test_file("wrong_type.png", "failed", "unsupported")
@@ -262,7 +274,7 @@ def run_phase_errors(client: LiveClient, jobs_map: Dict[str, int]):
         report("NUL Byte Sanitization in PDF (Processed without Postgres error)", nul_passed, dur, f"Response: {resp_nul.status_code}")
 
     # 10. nul_control_chars.docx
-    upload_test_file("nul_control_chars.docx", "failed", "corrupted")
+    upload_test_file("nul_control_chars.docx", "failed", "invalid characters")
 
     # 11. 21-batch limit check
     t0 = time.time()
@@ -303,6 +315,78 @@ def run_phase_errors(client: LiveClient, jobs_map: Dict[str, int]):
     csv_ok = resp_csv.status_code == 200 and "text/csv" in resp_csv.headers.get("content-type", "")
     pdf_ok = resp_pdf.status_code == 200 and "application/pdf" in resp_pdf.headers.get("content-type", "")
     report("Export CSV and PDF Endpoints Operational", csv_ok and pdf_ok, dur, f"CSV: {resp_csv.status_code}, PDF: {resp_pdf.status_code}")
+
+    # 14. Duplicate of Valid File Check (Deduplication / Cache Hit)
+    t0 = time.time()
+    dup_path = ERRORS_DIR / "duplicate_of_valid.pdf"
+    if dup_path.exists():
+        with open(dup_path, "rb") as f:
+            files = [("files", ("duplicate_of_valid.pdf", f.read(), "application/pdf"))]
+        resp_dup = client.client.post(f"/api/jobs/{target_job_id}/candidates/upload", files=files)
+        dur = time.time() - t0
+        if resp_dup.status_code == 200:
+            cands = resp_dup.json().get("candidates") or resp_dup.json().get("results", [])
+            if cands:
+                c0 = cands[0]
+                dup_passed = (c0.get("status") in ("cached", "completed"))
+                report("Duplicate File Deduplication (Cached or Handled cleanly)", dup_passed, dur, f"Status: {c0.get('status')} | Candidate ID: {c0.get('candidate_id')}")
+            else:
+                report("Duplicate File Deduplication", False, dur, "Empty results")
+        else:
+            report("Duplicate File Deduplication", False, dur, f"HTTP {resp_dup.status_code}")
+
+
+def run_phase_cleanup_errors(client: LiveClient, jobs_map: Dict[str, int], auto_confirm: bool = False):
+    print("\n" + "="*80)
+    print("PHASE: CLEANUP-ERRORS – Remove Failed Candidate Rows from Test Jobs Only")
+    print("="*80)
+
+    if not jobs_map:
+        jobs_map = client.get_test_jobs_map()
+        if not jobs_map:
+            print("No test jobs found starting with 'TEST - '.")
+            return
+
+    failed_candidates = []
+    for title, j_id in jobs_map.items():
+        resp = client.client.get(f"/api/jobs/{j_id}/candidates", params={"paginate": "false"})
+        if resp.status_code == 200:
+            data = resp.json()
+            cands = data if isinstance(data, list) else data.get("items", [])
+            for c in cands:
+                if c.get("status") == "failed":
+                    failed_candidates.append({
+                        "id": c["id"],
+                        "job_id": j_id,
+                        "job_title": title,
+                        "filename": c.get("filename"),
+                        "error": c.get("error_message") or c.get("error") or "Unknown error",
+                    })
+
+    if not failed_candidates:
+        print("No failed candidate rows found under test jobs. Clean!")
+        return
+
+    print(f"Found {len(failed_candidates)} failed candidate row(s) eligible for deletion:")
+    for fc in failed_candidates:
+        print(f"  - ID: {fc['id']:2d} | Job: {fc['job_id']} ('{fc['job_title']}') | File: '{fc['filename']}' | Error: {fc['error'][:80]}")
+
+    if not auto_confirm:
+        confirm = input(f"\nAre you sure you want to delete these {len(failed_candidates)} failed candidate rows? [y/N]: ").strip().lower()
+        if confirm != "y":
+            print("Cleanup cancelled.")
+            return
+
+    deleted = 0
+    for fc in failed_candidates:
+        del_resp = client.client.delete(f"/api/candidates/{fc['id']}")
+        if del_resp.status_code in (200, 204):
+            print(f"  [DELETED] Candidate ID {fc['id']} ('{fc['filename']}')")
+            deleted += 1
+        else:
+            print(f"  [ERROR] Failed to delete Candidate ID {fc['id']}: HTTP {del_resp.status_code}")
+
+    print(f"\nCleanup complete: {deleted}/{len(failed_candidates)} failed candidate rows deleted.")
 
 
 # ── Phase 3 & 4: Screening (Live-Subset and Remaining) ─────────────────────────
@@ -538,7 +622,7 @@ def run_screening_phase(client: LiveClient, jobs_map: Dict[str, int], phase_name
 
 def main():
     parser = argparse.ArgumentParser(description="Live Test Runner for TechWave CV Screener")
-    parser.add_argument("--phase", required=True, choices=["jobs", "live-subset", "errors", "remaining"], help="Test phase to execute")
+    parser.add_argument("--phase", required=True, choices=["jobs", "live-subset", "errors", "remaining", "cleanup-errors"], help="Test phase to execute")
     parser.add_argument("--limit", type=int, default=None, help="Maximum number of CVs to screen in live-subset or remaining")
     parser.add_argument("--job", type=str, default=None, help="Optional job title filter")
     parser.add_argument("--yes", action="store_true", help="Bypass confirmation prompt")
@@ -566,6 +650,9 @@ def main():
             print("[INFO] No test jobs found. Initializing test jobs first...")
             jobs_map = run_phase_jobs(client)
         run_phase_errors(client, jobs_map)
+
+    elif args.phase == "cleanup-errors":
+        run_phase_cleanup_errors(client, jobs_map, auto_confirm=args.yes)
 
     elif args.phase in ("live-subset", "remaining"):
         if not jobs_map:
