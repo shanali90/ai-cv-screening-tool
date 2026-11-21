@@ -41,6 +41,9 @@ frontend/dist/
 htmlcov/
 docs/.live_progress.json
 
+# Submissions
+submission/
+
 # Local Notes & Walkthroughs
 walkthrough.md
 
