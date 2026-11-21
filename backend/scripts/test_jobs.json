@@ -1,0 +1,51 @@
+[
+  {
+    "title": "TEST - Lead Full-Stack AI Engineer",
+    "description": "TechWave is seeking an experienced Lead Full-Stack AI Engineer to guide the architecture and implementation of our enterprise intelligence platforms.\nYou will spearhead development across modern React frontends, robust FastAPI backends, and scalable PostgreSQL databases.\nThe role involves designing resilient LLM integration workflows, retrieval-augmented pipelines, and containerized Docker services.\nYou will mentor junior developers, drive code quality standards, and collaborate closely with product management to deliver impactful AI-native products.",
+    "required_skills": [
+      "React",
+      "FastAPI",
+      "PostgreSQL",
+      "Docker",
+      "LLM integration"
+    ],
+    "required_experience_years": 5
+  },
+  {
+    "title": "TEST - Machine Learning Engineer",
+    "description": "We are looking for a dedicated Machine Learning Engineer to build, evaluate, and deploy production ML systems at scale.\nYou will implement and fine-tune models using Python with PyTorch or TensorFlow, ensuring high performance and reproducibility.\nYou will own end-to-end MLOps lifecycles, CI/CD model deployment pipelines, and robust data ingestion infrastructure.\nCollaborating with engineering and analytics teams, you will turn ambiguous business requirements into high-impact statistical models.",
+    "required_skills": [
+      "Python",
+      "PyTorch",
+      "TensorFlow",
+      "MLOps",
+      "Model deployment",
+      "Data pipelines"
+    ],
+    "required_experience_years": 3
+  },
+  {
+    "title": "TEST - Senior Video Editor",
+    "description": "TechWave's creative studio is hiring a versatile Senior Video Editor to produce compelling visual stories for product launches and campaigns.\nYou will craft engaging, high-retention video content using Adobe Premiere Pro and design sleek motion graphics in After Effects.\nYour responsibilities include professional color grading, multi-track audio mixing, and seamless sound design.\nYou will maintain brand aesthetic standards across diverse deliverables while managing tight post-production turnarounds.",
+    "required_skills": [
+      "Premiere Pro",
+      "After Effects",
+      "Color grading",
+      "Audio mixing",
+      "Motion graphics"
+    ],
+    "required_experience_years": 3
+  },
+  {
+    "title": "TEST - Digital Marketing Manager",
+    "description": "We are seeking a data-driven Digital Marketing Manager to lead acquisition strategies, organic reach, and multi-channel marketing campaigns.\nYou will manage comprehensive SEO initiatives, paid advertising funnels across Google and social channels, and campaign analytics dashboards.\nYou will direct overarching content strategies to drive inbound customer demand and brand recognition.\nYou will oversee cross-functional agency partners and direct reports, optimizing budget allocation for measurable growth.",
+    "required_skills": [
+      "SEO",
+      "Paid ads",
+      "Analytics",
+      "Content strategy",
+      "Team leadership"
+    ],
+    "required_experience_years": 4
+  }
+]

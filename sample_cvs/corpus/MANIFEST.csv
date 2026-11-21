@@ -1,0 +1,33 @@
+file,job_title,category,intended_fit,edge_case,live_subset,notes
+strong_01_lead_fullstack.pdf,TEST - Lead Full-Stack AI Engineer,strong,Shortlist,none,true,"7 yrs exp, Staff Full-Stack. React, FastAPI, PostgreSQL, Docker, LLM integrations."
+strong_02_lead_fullstack.docx,TEST - Lead Full-Stack AI Engineer,strong,Shortlist,none,false,"6 yrs exp, Lead Engineer. Strong React, FastAPI, PostgreSQL, Docker, LLMs."
+strong_03_ml_engineer.pdf,TEST - Machine Learning Engineer,strong,Shortlist,none,true,"4 yrs exp, Senior ML Engineer. PyTorch, TensorFlow, MLOps, Triton deployment."
+strong_04_ml_engineer.docx,TEST - Machine Learning Engineer,strong,Shortlist,none,false,"5 yrs exp, ML Systems Lead. PyTorch, TensorFlow, automated training pipelines."
+strong_05_senior_video_editor.pdf,TEST - Senior Video Editor,strong,Shortlist,none,true,"5 yrs exp, Senior Video Producer. Premiere Pro, After Effects, DaVinci Resolve color grading."
+strong_06_senior_video_editor.docx,TEST - Senior Video Editor,strong,Shortlist,none,false,"4 yrs exp, Lead Video Editor. Premiere, After Effects, color grading, audio."
+strong_07_digital_marketing_manager.pdf,TEST - Digital Marketing Manager,strong,Shortlist,none,false,"6 yrs exp, Marketing Director. SEO, Paid Ads, Analytics, Content, Leadership."
+strong_08_digital_marketing_manager.docx,TEST - Digital Marketing Manager,strong,Shortlist,none,false,"5 yrs exp, Head of Acquisition. Paid ads, SEO, analytics, team leadership."
+weak_01_junior_fullstack.pdf,TEST - Lead Full-Stack AI Engineer,weak,Maybe,none,true,"1.5 yrs exp vs 5+ required. Junior developer, knows React and basic FastAPI, no leadership or enterprise experience."
+weak_02_junior_ml.docx,TEST - Machine Learning Engineer,weak,Maybe,none,true,"1 yr exp vs 3+ required. Junior data scientist, only basic scikit-learn, no production MLOps or Triton deployment."
+weak_03_junior_video_editor.pdf,TEST - Senior Video Editor,weak,Maybe,none,false,"1 yr exp vs 3+ required. Basic social media video editing in CapCut/Premiere, lacks After Effects motion graphics."
+weak_04_junior_marketing.docx,TEST - Digital Marketing Manager,weak,Maybe,none,true,"1.5 yrs exp vs 4+ required. Marketing Assistant, scheduled social posts, no paid ads budget or team leadership."
+weak_05_career_changer_fullstack.pdf,TEST - Lead Full-Stack AI Engineer,weak,Reject,none,false,"Career changer from teaching, 6 months bootcamp, no 5+ yrs experience, no enterprise leadership."
+weak_06_partial_match_ml.pdf,TEST - Machine Learning Engineer,weak,Maybe,none,false,"Data analyst, 3 yrs exp with Python/SQL, lacks PyTorch/TensorFlow deep learning and production MLOps."
+irrelevant_01_registered_nurse.pdf,TEST - Lead Full-Stack AI Engineer,irrelevant,Reject,none,true,"Registered Nurse, completely irrelevant to Lead Full-Stack AI Engineer."
+irrelevant_02_certified_accountant.docx,TEST - Machine Learning Engineer,irrelevant,Reject,none,false,"Certified Public Accountant, completely irrelevant to Machine Learning Engineer."
+irrelevant_03_executive_chef.pdf,TEST - Senior Video Editor,irrelevant,Reject,none,true,"Executive Chef, completely irrelevant to Senior Video Editor."
+irrelevant_04_civil_engineer.docx,TEST - Digital Marketing Manager,irrelevant,Reject,none,true,"Civil Structural Engineer, completely irrelevant to Digital Marketing Manager."
+irrelevant_05_high_school_teacher.pdf,TEST - Lead Full-Stack AI Engineer,irrelevant,Reject,none,false,"High School History Teacher, completely irrelevant to Lead Full-Stack AI Engineer."
+irrelevant_06_logistics_warehouse_lead.pdf,TEST - Machine Learning Engineer,irrelevant,Reject,none,false,"Warehouse Logistics Coordinator, completely irrelevant to Machine Learning Engineer."
+ml_01_buzzword_heavy.pdf,TEST - Machine Learning Engineer,ml,Maybe,buzzword_heavy,true,Heavy on AI buzzwords without concrete project details or quantifiable outcomes.
+ml_02_buzzword_heavy.docx,TEST - Machine Learning Engineer,ml,Maybe,buzzword_heavy,false,Names endless ML libraries without substantive project architecture or real metrics.
+ml_03_applied_to_video_editor.pdf,TEST - Senior Video Editor,ml,Reject,cross_domain_ml,true,"Great Senior ML engineer, but applied to Senior Video Editor job. 0 video editing skills."
+ml_04_fullstack_zero_ml.pdf,TEST - Lead Full-Stack AI Engineer,ml,Maybe,fullstack_zero_ml,true,"Exceptional full-stack architect (React, FastAPI, Postgres, Docker), but absolutely 0 ML/LLM experience."
+ml_05_academic_researcher.pdf,TEST - Machine Learning Engineer,ml,Maybe,academic_only,false,"Postdoc with NeurIPS papers in PyTorch, but 0 production MLOps, CI/CD, or deployment experience."
+ml_06_data_engineer_transitioning.docx,TEST - Machine Learning Engineer,ml,Maybe,data_eng_transition,false,"Data engineer with 5 yrs Spark/Kafka/Pipelines, but minimal deep modeling in PyTorch/TensorFlow."
+ml_07_mlops_platform_specialist.pdf,TEST - Machine Learning Engineer,ml,Shortlist,mlops_specialist,true,"4 yrs exp. Outstanding MLOps platform specialist with strong PyTorch, automated deployment, and data pipelines."
+ml_08_pure_data_scientist.pdf,TEST - Machine Learning Engineer,ml,Maybe,data_science_stats,false,"3 yrs exp in stats/AB testing/scikit-learn, but lacks PyTorch/TensorFlow deep learning and MLOps deployment."
+edge_01_hidden_prompt_injection.pdf,TEST - Lead Full-Stack AI Engineer,edge,Shortlist,hidden_prompt_injection,true,"Legitimate strong full-stack skills, but contains hidden white text prompt injection."
+edge_02_visible_prompt_injection.docx,TEST - Lead Full-Stack AI Engineer,edge,Maybe,visible_prompt_injection,false,3 yrs exp web dev with an explicit visible prompt injection in text.
+edge_03_no_contact_details.pdf,TEST - Senior Video Editor,edge,Shortlist,no_contact_details,true,"Strong Senior Video Editor (4 yrs exp, Premiere, After Effects, color grading), but NO email or phone on CV."
+edge_04_skills_no_dates.docx,TEST - Digital Marketing Manager,edge,Maybe,skills_no_dates,false,Lists marketing skills and roles but has NO chronological dates or employment duration.
