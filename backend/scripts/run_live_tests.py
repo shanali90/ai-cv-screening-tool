@@ -219,7 +219,7 @@ def run_phase_errors(client: LiveClient, jobs_map: Dict[str, int]):
             report(f"File Rejection: {filename} (HTTP 400)", passed, dur, f"Detail: {msg}")
         elif resp.status_code == 200:
             res_data = resp.json()
-            cand_results = res_data.get("results", [])
+            cand_results = res_data.get("candidates") or res_data.get("results", [])
             if cand_results:
                 r0 = cand_results[0]
                 status_ok = (r0.get("status") == expected_status)
@@ -297,8 +297,8 @@ def run_phase_errors(client: LiveClient, jobs_map: Dict[str, int]):
 
     # 13. Export Endpoints Check
     t0 = time.time()
-    resp_csv = client.client.get(f"/api/export/jobs/{target_job_id}/csv")
-    resp_pdf = client.client.get(f"/api/export/jobs/{target_job_id}/pdf")
+    resp_csv = client.client.get(f"/api/jobs/{target_job_id}/export/csv")
+    resp_pdf = client.client.get(f"/api/jobs/{target_job_id}/export/pdf")
     dur = time.time() - t0
     csv_ok = resp_csv.status_code == 200 and "text/csv" in resp_csv.headers.get("content-type", "")
     pdf_ok = resp_pdf.status_code == 200 and "application/pdf" in resp_pdf.headers.get("content-type", "")
@@ -463,7 +463,7 @@ def run_screening_phase(client: LiveClient, jobs_map: Dict[str, int], phase_name
             continue
 
         res_data = resp.json()
-        cand_results = res_data.get("results", [])
+        cand_results = res_data.get("candidates") or res_data.get("results", [])
         if not cand_results:
             print(f"\n      [FAIL] No candidate results returned ({dur:.2f}s)")
             continue
